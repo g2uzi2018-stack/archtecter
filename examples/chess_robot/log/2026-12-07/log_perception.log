@@ -1,0 +1,4 @@
+2026-12-07 14:30:01.120 [INFO] [perception] 识别汇总 pieces=32 latency_ms=41 window_s=10
+2026-12-07 14:30:11.118 [INFO] [perception] 识别汇总 pieces=32 latency_ms=43 window_s=10
+2026-12-07 14:30:15.402 [WARN] [scene] 深度质量不足，拒绝定位 piece_id=17 valid_ratio=0.31
+2026-12-07 14:30:21.121 [INFO] [perception] 识别汇总 pieces=31 latency_ms=40 window_s=10

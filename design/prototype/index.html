@@ -1,0 +1,1740 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>中国象棋夹取机器人 · archtecter</title>
+<style>
+  /* 视觉令牌 */
+  :root {
+    color-scheme: light;
+    --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+      "Inter", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Noto Sans Mono CJK SC", Menlo, monospace;
+    --bg-canvas: #F2F2F7;
+    --canvas-dot: rgba(60,60,67,.18);
+    --surface: #FFFFFF;
+    --surface-2: #F7F7FA;
+    --group-fill: rgba(60,60,67,.04);
+    --material: rgba(255,255,255,.72);
+    --label: #000000E0;
+    --label-2: rgba(60,60,67,.76);
+    --label-3: rgba(60,60,67,.36);
+    --separator: rgba(60,60,67,.18);
+    --accent: #007AFF;
+    --normal-sys: #34C759; --normal-text: #1F7A35;
+    --active-sys: #007AFF; --active-text: #0040DD;
+    --warning-sys: #FF9500; --warning-text: #B02E00;
+    --error-sys: #FF3B30; --error-text: #C00013;
+    --neutral-sys: #8E8E93; --neutral-text: #636366;
+    --pill-opacity: 14%;
+    --shadow-card: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.06);
+    --shadow-hover: 0 2px 4px rgba(0,0,0,.06), 0 12px 32px rgba(0,0,0,.10);
+    --shadow-float: 0 8px 40px rgba(0,0,0,.12);
+    --border-float: .5px solid var(--separator);
+    --dur-fast: 150ms;
+    --dur-base: 250ms;
+    --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
+    --radius-card: 16px; --radius-group: 24px; --radius-float: 20px;
+    --radius-button: 10px; --radius-pill: 999px;
+    --panel-width: clamp(360px, 32vw, 440px);
+    --panel-top: 72px;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg-canvas: #000000;
+    --canvas-dot: rgba(235,235,245,.10);
+    --surface: #1C1C1E;
+    --surface-2: #2C2C2E;
+    --group-fill: rgba(235,235,245,.04);
+    --material: rgba(28,28,30,.70);
+    --label: #FFFFFF;
+    --label-2: rgba(235,235,245,.60);
+    --label-3: rgba(235,235,245,.30);
+    --separator: rgba(84,84,88,.60);
+    --accent: #0A84FF;
+    --normal-sys: #30D158; --normal-text: #30D158;
+    --active-sys: #0A84FF; --active-text: #409CFF;
+    --warning-sys: #FF9F0A; --warning-text: #FFB340;
+    --error-sys: #FF453A; --error-text: #FF6961;
+    --neutral-text: #AEAEB2;
+    --pill-opacity: 18%;
+    --shadow-card: none; --shadow-hover: none; --shadow-float: none;
+    --border-float: 1px solid rgba(255,255,255,.06);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+  body {
+    background: var(--bg-canvas); color: var(--label); font-family: var(--font-ui);
+    font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums;
+  }
+  button, input { font: inherit; color: inherit; }
+  button { border: 0; background: none; cursor: pointer; }
+  button:disabled { cursor: default; opacity: .42; }
+  button, a, input, summary { -webkit-tap-highlight-color: transparent; }
+  :focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 2px; }
+  h1, h2, h3, p { margin: 0; }
+  ul, ol { margin: 0; padding: 0; list-style: none; }
+  .icon { width: 18px; height: 18px; flex: none; vertical-align: middle; }
+  .caption { font-size: 11px; line-height: 14px; font-weight: 500; }
+  .mono { font-family: var(--font-mono); }
+  .material {
+    background: var(--material); backdrop-filter: blur(24px) saturate(180%);
+    border: var(--border-float); box-shadow: var(--shadow-float); border-radius: var(--radius-float);
+  }
+  .tool {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-width: 32px; min-height: 32px; padding: 0 8px; border-radius: var(--radius-button);
+    white-space: nowrap; transition: background var(--dur-fast) var(--ease-out), scale var(--dur-base) var(--ease-out);
+  }
+  .tool:hover { background: var(--surface-2); }
+  .tool:active { scale: .95; }
+  .tool.is-on { color: var(--active-text); background: color-mix(in srgb, var(--accent) 11%, transparent); }
+  .unit-icon {
+    display: grid; place-items: center; width: 32px; height: 32px; flex: none;
+    border-radius: var(--radius-button); background: var(--surface-2); color: var(--label-2);
+  }
+  .unit-icon .icon { width: 17px; height: 17px; }
+  .state-normal { --state: var(--normal-sys); --state-text: var(--normal-text); }
+  .state-active { --state: var(--active-sys); --state-text: var(--active-text); }
+  .state-warning, .state-stale { --state: var(--warning-sys); --state-text: var(--warning-text); }
+  .state-error { --state: var(--error-sys); --state-text: var(--error-text); }
+  .state-offline, .state-unknown, .state-waiting, .state-waiting-summary, .state-idle { --state: var(--neutral-sys); --state-text: var(--neutral-text); }
+  .pill {
+    display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 3px 8px;
+    border: 1px solid transparent; border-radius: var(--radius-pill); font-size: 11px; line-height: 14px;
+    font-weight: 600; color: var(--state-text, var(--label-2));
+    background: color-mix(in srgb, var(--state, var(--neutral-sys)) var(--pill-opacity), transparent);
+    transition: color var(--dur-base) var(--ease-out), background-color var(--dur-base) var(--ease-out);
+  }
+  .pill .icon { width: 13px; height: 13px; }
+  .pill.state-unknown { border: 1px dashed var(--neutral-sys); }
+  .brand, .top-tools, .connection { display: flex; align-items: center; }
+  .topbar {
+    position: absolute; z-index: 5; inset: 12px 12px auto; height: 48px; padding: 0 8px 0 12px;
+    display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px;
+  }
+  .brand { gap: 8px; justify-self: start; }
+  .brand .unit-icon { color: var(--active-text); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .brand h1 { font-size: 15px; line-height: 20px; font-weight: 600; }
+  .connection { justify-self: center; white-space: nowrap; }
+  .connection .connection-dot { flex: none; width: 6px; height: 6px; margin: 0 2px; border-radius: 50%; background: var(--state); }
+  .top-tools { gap: 4px; justify-self: end; }
+  .toolbar-divider { width: 1px; height: 16px; margin: 0 4px; background: var(--separator); }
+  .search-tool { background: var(--surface-2); gap: 8px; }
+  kbd {
+    display: inline-block; background: var(--surface); border: .5px solid var(--separator); border-radius: 4px;
+    padding: 1px 4px; color: var(--label-2); font: 500 11px/14px var(--font-ui); white-space: nowrap;
+  }
+  .switch-control { gap: 8px; }
+  .switch-track {
+    display: inline-flex; align-items: center; width: 27px; height: 15px; padding: 2px;
+    border-radius: var(--radius-pill); background: color-mix(in srgb, var(--neutral-sys) 27%, transparent);
+    transition: background var(--dur-fast) var(--ease-out);
+  }
+  .switch-track::after {
+    content: ""; width: 11px; height: 11px; border-radius: 50%; background: #FFFFFF;
+    box-shadow: 0 1px 2px rgba(0,0,0,.18); transition: transform var(--dur-fast) var(--ease-out);
+  }
+  [aria-checked="true"] .switch-track { background: var(--warning-sys); }
+  [aria-checked="true"] .switch-track::after { transform: translateX(12px); }
+
+  /* 画板与连线 */
+  .board {
+    position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none;
+    background-color: var(--bg-canvas);
+    background-image: radial-gradient(circle, var(--canvas-dot) 1px, transparent 1.15px);
+    background-size: var(--grid-step, 20px) var(--grid-step, 20px);
+    background-position: var(--grid-x, 0px) var(--grid-y, 0px);
+  }
+  .board.is-panning, .board.is-panning * { cursor: grabbing; user-select: none; }
+  .world { position: absolute; left: 0; top: 0; width: 1360px; height: 720px; transform-origin: 0 0; }
+  .group {
+    position: absolute; border-radius: var(--radius-group); background: var(--group-fill);
+    padding: 16px 20px; color: var(--label-2); pointer-events: none;
+  }
+  .wire-layer { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+  .wire, .wire-label { transition: opacity var(--dur-fast) var(--ease-out); }
+  .wire-path { fill: none; stroke: var(--separator); stroke-width: 1.5; }
+  .wire.is-related .wire-path { stroke: var(--accent); stroke-width: 2; }
+  .wire.is-flowing .wire-path { stroke-dasharray: 6 6; animation: flow 1.2s linear infinite; }
+  .wire-label rect { fill: var(--surface-2); stroke: var(--separator); stroke-width: .5; }
+  .wire-label text { fill: var(--label-2); font: 500 11px/14px var(--font-ui); }
+  .wire-label.is-related rect { stroke: var(--accent); }
+  .wire-label.is-related text { fill: var(--active-text); }
+  .wire.is-dimmed, .wire-label.is-dimmed { opacity: .30; }
+  @keyframes flow { to { stroke-dashoffset: -12; } }
+  .node-slot { position: absolute; width: 248px; }
+  .node-slot.external { width: 176px; }
+  .node-slot.external-input { width: 160px; }
+  .node {
+    position: relative; display: grid; gap: 8px; width: 100%; padding: 14px;
+    border-radius: var(--radius-card); border: .5px solid transparent; text-align: left;
+    color: var(--label); background: var(--surface); box-shadow: var(--shadow-card);
+    transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out),
+      border-color var(--dur-base) var(--ease-out), filter var(--dur-fast) var(--ease-out);
+  }
+  :root[data-theme="dark"] .node:not(.external-node) { border-color: rgba(255,255,255,.06); }
+  .node:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); }
+  .node.is-related:not(:focus-visible) { outline: 1.5px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 0; }
+  .node.just-selected { animation: select-ring var(--dur-base) var(--ease-out); }
+  .node.is-pulsing::after {
+    content: ""; position: absolute; inset: -1px; border: 1px solid var(--state); border-radius: inherit;
+    pointer-events: none; animation: status-ring 600ms var(--ease-out) both;
+  }
+  .node-slot.is-entering { animation: card-enter var(--dur-base) var(--ease-out) both; animation-delay: var(--enter-delay); }
+  @keyframes card-enter { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: none; } }
+  @keyframes select-ring { 0% { outline-offset: 3px; } 66% { outline-offset: -1px; } 100% { outline-offset: 0; } }
+  @keyframes status-ring { from { opacity: .62; transform: scale(1); } to { opacity: 0; transform: scale(1.055); } }
+  .node-head { display: flex; align-items: center; min-width: 0; gap: 8px; }
+  .node-title { font-size: 15px; line-height: 20px; font-weight: 600; }
+  .node-summary {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+    min-height: 36px; color: var(--label-2); font-size: 13px; line-height: 18px; text-wrap: pretty;
+  }
+  .node-light {
+    flex: none; width: 6px; height: 6px; margin-left: auto; margin-right: 1px; border-radius: 50%;
+    background: var(--separator);
+  }
+  .node-light.flash { animation: light 600ms var(--ease-out); }
+  @keyframes light { 0%, 100% { background: var(--separator); } 20% { background: var(--accent); } }
+  .status-row { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; }
+  .node-metrics { display: grid; grid-template-columns: repeat(var(--columns), minmax(0,1fr)); gap: 8px; }
+  .node-metric {
+    display: grid; gap: 2px; padding: 6px 8px; min-width: 0; background: var(--surface-2); border-radius: 8px;
+  }
+  .metric-label { color: var(--label-2); overflow-wrap: anywhere; }
+  .metric-value { font-size: 15px; line-height: 20px; font-weight: 600; overflow-wrap: anywhere; }
+  .metric-unit, .metric-age { font-size: 11px; line-height: 14px; font-weight: 500; color: var(--label-2); }
+  .metric-age { white-space: nowrap; }
+  .metric-value[data-empty] { color: var(--label-3); }
+  .node-last {
+    display: flex; align-items: start; gap: 8px; min-width: 0; color: var(--label-2);
+    font: 400 12px/18px var(--font-mono); letter-spacing: -.16px;
+  }
+  .node-last time { flex: none; }
+  .node-last time:empty { display: none; }
+  .node-last-text { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .node-last.is-attention .node-last-text { white-space: normal; overflow-wrap: anywhere; max-height: 54px; }
+  .node-last[data-level="WARN"] .node-last-text { color: var(--warning-text); }
+  .node-last[data-level="ERROR"] .node-last-text, .node-last[data-level="FATAL"] .node-last-text { color: var(--error-text); }
+  .external-node { background: transparent; border: 1px dashed var(--separator); box-shadow: none; gap: 4px; }
+  .external-node:hover { box-shadow: none; }
+  .external-node .unit-icon { background: var(--group-fill); }
+  .external-node .node-summary { min-height: 0; }
+  .board.is-offline .node:not(.external-node) { filter: saturate(.35); }
+  .board.is-compact .node { gap: 8px; }
+  .board.is-compact .unit-icon, .board.is-compact .node-summary, .board.is-compact .node-light,
+  .board.is-compact .node-metrics, .board.is-compact .node-last { display: none; }
+
+  /* 详情、图例与搜索 */
+  .panel {
+    position: absolute; z-index: 4; right: 12px; top: var(--panel-top); bottom: 12px; width: var(--panel-width);
+    background: var(--surface); border: var(--border-float); box-shadow: var(--shadow-float); border-radius: var(--radius-float);
+    display: flex; flex-direction: column; opacity: 0; visibility: hidden; pointer-events: none;
+    transform: translateX(calc(100% + 12px));
+    transition: transform 350ms var(--ease-out), opacity var(--dur-fast), visibility 0s 350ms;
+  }
+  body.panel-open .panel {
+    opacity: 1; visibility: visible; pointer-events: auto; transform: translateX(0);
+    transition: transform 350ms var(--ease-out), opacity var(--dur-fast);
+  }
+  .drawer-handle { display: none; }
+  .panel-head { display: grid; gap: 8px; padding: 16px 16px 12px; }
+  .detail-heading { display: flex; align-items: center; gap: 12px; }
+  .detail-heading .unit-icon { width: 40px; height: 40px; }
+  .detail-heading .unit-icon .icon { width: 20px; height: 20px; }
+  .detail-heading h2 { font-size: 22px; line-height: 28px; font-weight: 700; flex: 1; }
+  .panel-reason, .panel-summary { color: var(--label-2); overflow-wrap: anywhere; text-wrap: pretty; }
+  .tabs {
+    display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 2px;
+    margin: 0 16px 4px; padding: 3px; border-radius: 10px; background: var(--group-fill);
+  }
+  .tabs button {
+    min-height: 30px; border-radius: 7px; color: var(--label-2); font-weight: 500;
+    transition: background-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out);
+  }
+  .tabs button[aria-selected="true"] { background: var(--surface); color: var(--label); box-shadow: 0 1px 3px rgba(0,0,0,.08); font-weight: 600; }
+  .panel-content { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; border-radius: 0 0 19px 19px; }
+  .tab-body { display: grid; gap: 20px; padding: 12px 16px 16px; align-content: start; }
+  .tab-body.is-switching { animation: tab-in var(--dur-base) var(--ease-out); }
+  @keyframes tab-in { from { opacity: .55; } to { opacity: 1; } }
+  .section-title { font-size: 13px; line-height: 18px; font-weight: 600; margin-bottom: 8px; }
+  .empty-text { color: var(--label-2); }
+  .readings { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+  .readings > :only-child { grid-column: 1 / -1; }
+  .reading { padding: 12px; border-radius: 12px; display: grid; gap: 4px; background: var(--surface-2); }
+  .reading .metric-value { font-size: 20px; line-height: 24px; }
+  .spark { display: block; width: 100%; height: 40px; overflow: visible; }
+  .spark .baseline { fill: none; stroke: var(--separator); stroke-width: 1; }
+  .spark .sparkline { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .spark circle { fill: var(--accent); }
+  .relations, .composition-list, .doc-list { border-radius: 12px; background: var(--surface-2); }
+  .relations li + li, .composition-list li + li, .doc-list li + li { border-top: .5px solid var(--separator); }
+  .relation {
+    width: 100%; display: grid; grid-template-columns: 32px 1fr 16px; align-items: center;
+    gap: 8px; padding: 8px; text-align: left; border-radius: 10px;
+  }
+  .relation:hover { background: var(--group-fill); }
+  .relation .unit-icon { background: var(--surface); }
+  .relation span { min-width: 0; overflow-wrap: anywhere; }
+  .relation-name { display: block; font-weight: 600; }
+  .relation-meta { display: block; color: var(--label-2); }
+  .event-screen { display: flex; flex-direction: column; height: 100%; min-height: 0; gap: 8px; }
+  .event-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; justify-content: space-between; }
+  .filters { display: flex; flex-wrap: wrap; gap: 4px; }
+  .filter { min-height: 28px; padding: 0 7px; font-size: 11px; }
+  .filter[aria-pressed="true"] { color: var(--active-text); background: color-mix(in srgb, var(--accent) 11%, transparent); }
+  .pause-tool { gap: 4px; min-height: 28px; font-size: 11px; }
+  .pause-tool .icon { width: 14px; height: 14px; }
+  .event-scroll { min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain; overflow-anchor: none; border-radius: 10px; }
+  .event-list { display: grid; gap: 4px; }
+  .event-row { background: var(--surface-2); padding: 8px; border-radius: 8px; font: 400 12px/18px var(--font-mono); overflow-wrap: anywhere; }
+  .event-row.error { background: color-mix(in srgb, var(--error-sys) 11%, var(--surface)); }
+  .event-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; color: var(--label-2); }
+  .level { font-weight: 650; }
+  .level.WARN { color: var(--warning-text); }
+  .level.ERROR, .level.FATAL { color: var(--error-text); }
+  .event-params { color: var(--label-2); }
+  .event-row details { margin-top: 4px; }
+  .event-row summary { cursor: pointer; color: var(--active-text); width: fit-content; }
+  .event-row pre { white-space: pre-wrap; margin: 4px 0 0; font: inherit; }
+  .composition-list li, .doc-list li { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 4px 8px 4px 12px; }
+  .composition-list code, .doc-list code { font: 400 12px/18px var(--font-mono); overflow-wrap: anywhere; }
+  .toast { position: absolute; z-index: 6; right: 24px; bottom: 24px; padding: 8px 12px; border-radius: 10px; }
+  .legend-area { position: absolute; z-index: 3; left: 12px; bottom: 12px; display: grid; gap: 8px; justify-items: start; }
+  .legend-toggle { padding: 0 12px; min-height: 36px; border-radius: var(--radius-pill); }
+  .legend-toggle .icon { width: 16px; height: 16px; }
+  .legend-popover { width: 280px; max-width: calc(100vw - 24px); max-height: 48vh; overflow: auto; padding: 12px; }
+  .legend-popover li { display: grid; grid-template-columns: 104px 1fr; align-items: center; gap: 8px; min-height: 30px; }
+  .legend-popover .pill { justify-self: start; white-space: nowrap; }
+  .legend-popover li > span + span { color: var(--label-2); }
+  .zoom-control {
+    position: absolute; z-index: 3; right: 12px; bottom: 12px;
+    display: grid; justify-items: center; gap: 2px; padding: 4px; border-radius: var(--radius-pill);
+    transition: right 350ms var(--ease-out), bottom 350ms var(--ease-out);
+  }
+  .zoom-control .tool { border-radius: var(--radius-pill); }
+  .zoom-readout { color: var(--label-2); min-width: 33px; text-align: center; }
+  .zoom-divider { width: 20px; height: 1px; background: var(--separator); }
+  .prototype-note { position: absolute; z-index: 2; left: 128px; bottom: 22px; color: var(--label-2); white-space: nowrap; }
+  .search-dialog {
+    position: fixed; top: min(15vh, 120px); width: min(480px, calc(100vw - 24px)); max-width: none;
+    max-height: min(70vh, 520px); padding: 8px; margin: 0 auto; color: var(--label); overflow: hidden;
+  }
+  .search-dialog::backdrop { background: rgba(0,0,0,.15); }
+  .search-form { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; }
+  .search-form > .icon { color: var(--label-2); }
+  .search-form input { border: 0; outline: none; min-width: 0; flex: 1; background: transparent; }
+  .search-form input::placeholder { color: var(--label-2); }
+  .search-results { overflow: auto; max-height: calc(min(70vh, 520px) - 65px); border-top: .5px solid var(--separator); padding-top: 4px; }
+  .search-result {
+    display: flex; align-items: center; width: 100%; min-height: 44px; gap: 8px;
+    padding: 4px 8px; border-radius: 10px; text-align: left; cursor: pointer;
+  }
+  .search-result[aria-selected="true"], .search-result:hover { background: var(--surface-2); }
+  .search-result-name { flex: 1; font-weight: 600; }
+  .search-empty { padding: 12px 8px; color: var(--label-2); }
+  .config-error {
+    position: absolute; z-index: 2; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    width: min(460px, calc(100vw - 40px)); padding: 20px; background: var(--surface);
+    border: var(--border-float); border-radius: var(--radius-card); box-shadow: var(--shadow-card);
+  }
+  .config-error h2 { font-size: 22px; line-height: 28px; margin: 8px 0; }
+  .config-error li + li { margin-top: 8px; }
+  .config-error code { display: block; color: var(--label-2); overflow-wrap: anywhere; }
+  @media (width >= 900px) { body.panel-open .zoom-control { right: calc(var(--panel-width) + 24px); } }
+  @media (width < 900px) {
+    .panel { inset: auto 12px 12px; width: auto; height: 70vh; height: 70dvh; transform: translateY(calc(100% + 12px)); }
+    body.panel-open .panel { transform: translateY(var(--drawer-drag, 0px)); }
+    body.panel-open .panel.is-dragging { transition: none; }
+    .drawer-handle { display: grid; flex: 0 0 24px; place-items: center; width: 100%; touch-action: none; cursor: grab; }
+    .drawer-handle::before { content: ""; width: 32px; height: 4px; border-radius: var(--radius-pill); background: var(--separator); }
+    .panel-head { padding-top: 0; }
+    body.panel-open .zoom-control, body.panel-open .legend-area { display: none; }
+  }
+  @media (max-width: 1000px) {
+    .topbar { grid-template-columns: minmax(0,1fr) auto auto; }
+    .search-tool > span { display: none; }
+  }
+  @media (max-width: 759px) {
+    :root { --panel-top: 112px; }
+    .topbar { height: 88px; grid-template-columns: minmax(0,1fr) auto; gap: 0 4px; padding: 4px 8px; }
+    .brand { gap: 4px; padding-left: 4px; }
+    .brand h1 { font-size: 15px; }
+    .connection { justify-self: end; }
+    .top-tools { grid-column: 1 / -1; width: 100%; justify-content: end; }
+    .search-tool { margin-right: auto; }
+    .search-tool > span { display: inline; }
+    .search-tool kbd { display: none; }
+    .zoom-control { grid-auto-flow: column; align-items: center; gap: 0; }
+    .zoom-divider { width: 1px; height: 16px; }
+    .prototype-note { left: 12px; bottom: 56px; transform: none; }
+  }
+  @media (max-width: 360px) {
+    .brand .unit-icon { display: none; }
+    .topbar { padding-inline: 6px; }
+  }
+  @supports (corner-shape: squircle) { .node, .group, .topbar, .panel, .search-dialog { corner-shape: squircle; } }
+  @media (prefers-reduced-transparency: reduce) { .material { background: var(--surface); backdrop-filter: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .node:hover, .tool:active { transform: none; scale: 1; }
+    .panel, body.panel-open .panel { transform: none; transition: opacity var(--dur-fast) !important; }
+    .wire.is-flowing .wire-path { stroke-dasharray: none; }
+  }
+</style>
+</head>
+<body>
+<main id="board" class="board" aria-label="架构画板">
+  <div id="world" class="world">
+    <div id="groups" aria-hidden="true"></div>
+    <svg id="wires" class="wire-layer" width="1360" height="720" aria-label="单元连线" role="img">
+      <defs>
+        <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1l5 3-5 3" fill="none" stroke="var(--separator)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker>
+        <marker id="arrow-selected" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1l5 3-5 3" fill="none" stroke="var(--accent)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+      </defs>
+      <g id="wire-labels" aria-hidden="true"></g>
+    </svg>
+    <div id="nodes"></div>
+  </div>
+</main>
+<header class="topbar material">
+  <div id="brand" class="brand"><span class="unit-icon" data-icon="workflow"></span><h1 id="project-name"></h1></div>
+  <div id="connection" class="connection pill state-waiting" role="status"></div>
+  <div class="top-tools">
+    <button id="open-search" class="tool search-tool" type="button" aria-label="搜索单元" title="搜索单元" aria-haspopup="dialog"><span data-icon="search"></span><span>搜索单元</span><kbd id="shortcut"></kbd></button>
+    <span class="toolbar-divider" aria-hidden="true"></span>
+    <button id="theme" class="tool" type="button" aria-label="切换深浅色" title="切换深浅色"></button>
+    <button id="fit-top" class="tool" type="button" aria-label="适配视图" title="适配视图" data-icon="maximize"></button>
+    <span class="toolbar-divider" aria-hidden="true"></span>
+    <button id="disconnect" class="tool switch-control" type="button" role="switch" aria-checked="false" aria-label="模拟断开" title="模拟断开"><span>模拟断开</span><span class="switch-track" aria-hidden="true"></span></button>
+  </div>
+</header>
+<aside id="panel" class="panel" aria-labelledby="detail-title" inert>
+  <div id="drawer-handle" class="drawer-handle" aria-hidden="true"></div>
+  <header class="panel-head">
+    <div class="detail-heading"><span id="detail-icon" class="unit-icon"></span><h2 id="detail-title"></h2><button id="close-panel" class="tool" type="button" aria-label="关闭详情" title="关闭详情（Esc）" data-icon="x"></button></div>
+    <div id="detail-status" class="status-row"><span id="detail-health" class="pill"></span></div>
+    <p id="detail-reason" class="caption panel-reason"></p>
+    <p id="detail-summary" class="panel-summary"></p>
+  </header>
+  <div id="tabs" class="tabs" role="tablist" aria-label="详情页签">
+    <button id="tab-overview" type="button" role="tab" data-tab="overview" aria-selected="true" aria-controls="panel-content">概览</button>
+    <button id="tab-events" type="button" role="tab" data-tab="events" aria-selected="false" aria-controls="panel-content" tabindex="-1">事件</button>
+    <button id="tab-components" type="button" role="tab" data-tab="components" aria-selected="false" aria-controls="panel-content" tabindex="-1">组成</button>
+    <button id="tab-docs" type="button" role="tab" data-tab="docs" aria-selected="false" aria-controls="panel-content" tabindex="-1">文档</button>
+  </div>
+  <div id="panel-content" class="panel-content" role="tabpanel" aria-labelledby="tab-overview" tabindex="0"></div>
+</aside>
+<div id="legend-area" class="legend-area">
+  <ul id="legend-popover" class="legend-popover material" hidden></ul>
+  <button id="legend-toggle" class="legend-toggle tool material" type="button" aria-expanded="false" aria-controls="legend-popover" aria-label="图例" title="图例"><span data-icon="info"></span>图例<span id="legend-chevron" data-icon="chevron-up"></span></button>
+</div>
+<div id="zoom-control" class="zoom-control material" role="group" aria-label="缩放控件">
+  <button id="zoom-in" class="tool" type="button" aria-label="放大" title="放大" data-icon="plus"></button>
+  <output id="zoom-readout" class="zoom-readout caption" aria-label="当前缩放比例"></output>
+  <button id="zoom-out" class="tool" type="button" aria-label="缩小" title="缩小" data-icon="minus"></button>
+  <div class="zoom-divider" aria-hidden="true"></div>
+  <button id="fit-bottom" class="tool" type="button" aria-label="适配视图" title="适配视图" data-icon="maximize"></button>
+</div>
+<p class="prototype-note caption">视觉原型 · 模拟数据</p>
+<div id="config-error" class="config-error" role="alert" hidden></div>
+<div id="toast" class="toast material" role="status" hidden></div>
+<dialog id="search-dialog" class="search-dialog material" aria-label="搜索单元">
+  <form id="search-form" class="search-form" autocomplete="off">
+    <span data-icon="search"></span><input id="search-input" type="text" role="combobox" aria-label="按名称、单元 ID 或模块搜索" aria-autocomplete="list" aria-expanded="true" aria-controls="search-results" placeholder="搜索单元名称、ID 或模块" autofocus>
+    <button id="close-search" class="tool" type="button" aria-label="关闭搜索" title="关闭搜索（Esc）" data-icon="x"></button>
+  </form>
+  <div id="search-results" class="search-results" role="listbox" aria-label="搜索结果"></div>
+</dialog>
+<script>
+'use strict';
+
+// 数据 · 手工转录架构描述，布局坐标单独给定
+const architecture = {
+  version: 1,
+  project: { name: '中国象棋夹取机器人', summary: '识别棋盘上的棋子，用 Nova5 机械臂与 AG95 夹爪完成夹取和摆放' },
+  log: { root: 'log', timezone: '+08:00' },
+  groups: [
+    { id: 'sensing', name: '感知' }, { id: 'planning', name: '调度与标定' }, { id: 'acting', name: '执行' },
+  ],
+  units: [
+    {
+      id: 'vision', name: '视觉采集与预览', group: 'sensing', icon: 'camera',
+      summary: 'D405 彩色与深度采集、对齐校正，按需输出网页预览', logs: ['vision', 'preview'],
+      heartbeat: { match: '采集汇总', every: '10s', module: 'vision' },
+      metrics: [{ key: 'fps', label: '帧率', unit: 'Hz', match: '采集汇总' }, { key: 'dropped', label: '丢帧', match: '采集汇总' }],
+      parts: ['vision_node', 'preview_node'], code: ['src/chess_robot_vision', 'src/chess_robot_preview'],
+      entry: 'ros2 launch chess_robot_vision vision.launch.py',
+      docs: ['src/chess_robot_vision/README.md', 'docs/ros_interfaces.md#vision_node'],
+    },
+    {
+      id: 'perception', name: '棋子识别', group: 'sensing', icon: 'scan-search',
+      summary: '发现棋子并分类、分割，定位可见表面三维位置，维护稳定编号', logs: ['perception', 'scene'],
+      heartbeat: { match: '识别汇总', every: '10s', module: 'perception' },
+      metrics: [{ key: 'pieces', label: '棋子数', match: '识别汇总' }, { key: 'latency_ms', label: '识别耗时', unit: 'ms', match: '识别汇总' }],
+      parts: ['xiangqi_perception', 'xiangqi_scene'], code: ['src/chess_robot_perception'],
+      entry: 'ros2 launch chess_robot_perception perception.launch.py',
+      docs: ['src/chess_robot_perception/README.md', 'docs/ros_interfaces.md#xiangqi_perception'],
+    },
+    {
+      id: 'tasks', name: '任务调度', group: 'planning', icon: 'workflow',
+      summary: '编排扫描、抓放和设备准备流程，向机械臂与夹爪下发任务',
+      parts: ['task_coordinator'], code: ['src/chess_robot_tasks'],
+      entry: 'ros2 launch chess_robot_tasks tasks.launch.py', docs: ['src/chess_robot_tasks/README.md'],
+    },
+    {
+      id: 'handeye', name: '手眼标定', group: 'planning', icon: 'crosshair',
+      summary: '复用运动与视觉接口停稳采样，求解并验证相机外参候选',
+      parts: ['handeye_node'], entry: 'ros2 launch chess_robot_calibration handeye.launch.py',
+    },
+    {
+      id: 'arm', name: '机械臂控制', group: 'acting', icon: 'bot',
+      summary: '接收目标位姿，规划并通过厂商 SDK 驱动 Nova5，按实测反馈更新状态',
+      metrics: [{ key: 'duration_ms', label: '最近耗时', unit: 'ms', match: '移动完成' }],
+      parts: ['arm_node'], code: ['src/chess_robot_arm'], entry: 'tools/arm/start_arm.sh',
+      docs: ['docs/ros_interfaces.md#arm_node', 'docs/operations/arm-quickstart.md'],
+    },
+    {
+      id: 'gripper', name: '夹爪控制', group: 'acting', icon: 'hand',
+      summary: '执行夹爪开合与力设定，发布实际开度反馈，提供独立手动网页',
+      metrics: [{ key: 'opening_raw', label: '开度', unit: 'raw' }],
+      parts: ['gripper_node', 'panel_node'], docs: ['docs/operations/web-panels.md'],
+    },
+    { id: 'd405', name: 'D405 相机', kind: 'external', icon: 'camera', summary: 'Intel RealSense D405，USB 连接' },
+    { id: 'nova5', name: 'Nova5 控制器', kind: 'external', icon: 'cpu', summary: '厂商机械臂控制器，内网 TCP' },
+    { id: 'ag95', name: 'AG95 夹爪', kind: 'external', icon: 'grip', summary: 'RS485 总线' },
+    { id: 'operator', name: '操作员', kind: 'external', icon: 'user', summary: '在浏览器面板中手动操作夹爪' },
+  ],
+  flows: [
+    { from: 'd405', to: 'vision', label: '彩色深度帧' },
+    { from: 'vision', to: 'perception', label: '对齐图像', via: '/vision/color/image_rect' },
+    { from: 'arm', to: 'perception', label: '关节反馈', via: '/arm/joint_states' },
+    { from: 'vision', to: 'handeye', label: '标定图像' },
+    { from: 'handeye', to: 'arm', label: '采样位姿', via: '/arm/move' },
+    { from: 'tasks', to: 'arm', label: '目标位姿', via: '/arm/move' },
+    { from: 'tasks', to: 'gripper', label: '夹取指令', via: '/gripper/command' },
+    { from: 'arm', to: 'nova5', label: '伺服指令' },
+    { from: 'gripper', to: 'ag95', label: '总线指令' },
+    { from: 'operator', to: 'gripper', label: '手动操作' },
+  ],
+};
+const groupLayout = {
+  sensing: { x: 216, y: 80, width: 288, height: 640 },
+  planning: { x: 572, y: 80, width: 288, height: 640 },
+  acting: { x: 928, y: 80, width: 288, height: 640 },
+};
+const nodeLayout = {
+  d405: [0, 150], vision: [236, 122], perception: [236, 430], handeye: [592, 122], tasks: [592, 430],
+  arm: [948, 122], gripper: [948, 430], nova5: [1304, 150], ag95: [1304, 467], operator: [1304, 606],
+};
+const WORLD = { x: 0, y: 20, width: 1480, height: 700 };
+const params = new URLSearchParams(location.search);
+const demoMode = params.get('demo');
+const units = architecture.units.map(unit => ({
+  ...unit,
+  // 定期汇总的演示周期为原规格的五分之一。
+  ...(unit.heartbeat && { heartbeat: { ...unit.heartbeat, every: '2s' } }),
+  // 单独模拟日志文件不可读，保持描述文件中的日志归属。
+  ...(demoMode === 'unknown' && unit.id === 'gripper' && { logReadable: false }),
+}));
+const byId = new Map(units.map(unit => [unit.id, unit]));
+const internalUnits = units.filter(unit => unit.kind !== 'external');
+const sortedUnits = [...units].sort((a, b) => nodeLayout[a.id][0] - nodeLayout[b.id][0] || nodeLayout[a.id][1] - nodeLayout[b.id][1]);
+const flows = architecture.flows;
+const ACTIVE_WINDOW = 6000;
+const HEALTH = {
+  offline: { name: '展示断开', icon: 'unplug', hint: '数据已暂停' },
+  unknown: { name: '未知', icon: 'circle-dashed', hint: '无日志来源' },
+  waiting: { name: '等待', icon: 'hourglass', hint: '等待首条记录' },
+  'waiting-summary': { name: '等待首次汇总', icon: 'hourglass', hint: '已有记录，首个汇总周期内' },
+  error: { name: '错误', icon: 'octagon-x', hint: '近 1 分钟有错误' },
+  stale: { name: '过期', icon: 'clock-alert', hint: '汇总已超出约定周期' },
+  warning: { name: '警告', icon: 'triangle-alert', hint: '近 1 分钟有警告' },
+  normal: { name: '正常', icon: 'circle-check', hint: '周期内有心跳，无警告或错误' },
+  active: { name: '活跃', icon: 'activity', hint: `近 ${ACTIVE_WINDOW / 1000} 秒内有记录` },
+  idle: { name: '空闲', icon: 'moon', hint: '有记录，近期无更新' },
+};
+const icons = {
+  workflow: '<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><path d="M6 9v6a3 3 0 0 0 3 3h6m-5-9 3-3-3-3m3 3h5a3 3 0 0 1 3 3v3"/>',
+  camera: '<path d="M4 7h4l2-3h4l2 3h4a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="3.5"/>',
+  'scan-search': '<path d="M4 8V5a1 1 0 0 1 1-1h3m8 0h3a1 1 0 0 1 1 1v3m0 8v3a1 1 0 0 1-1 1h-3m-8 0H5a1 1 0 0 1-1-1v-3m10-2 2 2"/><circle cx="11.5" cy="11.5" r="3.5"/>',
+  crosshair: '<circle cx="12" cy="12" r="8"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="2"/>',
+  bot: '<rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 7V3m-2 0h4M2 12v4m20-4v4M9 12v2m6-2v2"/>',
+  hand: '<path d="M7 11V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v6a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.8-2.4L4.4 15a1.6 1.6 0 0 1 2.4-2.1L8 14"/>',
+  cpu: '<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/>',
+  grip: '<circle cx="9" cy="5" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="19" r="1"/>',
+  monitor: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/>',
+  user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  'circle-check': '<circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/>',
+  activity: '<path d="M2 12h5l3-7 4 14 3-7h5"/>',
+  'triangle-alert': '<path d="M10.3 4.3 2.8 17.5A2 2 0 0 0 4.5 20h15a2 2 0 0 0 1.7-2.5L13.7 4.3a2 2 0 0 0-3.4 0ZM12 9v4m0 3h.01"/>',
+  'clock-alert': '<path d="M19.7 10a8 8 0 1 0-8 10M12 7v5l3 1m4 0v4m0 3h.01"/>',
+  'octagon-x': '<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8l5-5Zm1 6 6 6m0-6-6 6"/>',
+  moon: '<path d="M20.8 14.3A8.7 8.7 0 0 1 9.7 3.2 9 9 0 1 0 20.8 14.3Z"/>',
+  hourglass: '<path d="M6 3h12M6 21h12M7 3v3c0 2 2 4 5 6-3 2-5 4-5 6v3M17 3v3c0 2-2 4-5 6 3 2 5 4 5 6v3"/>',
+  'circle-dashed': '<circle cx="12" cy="12" r="9" stroke-dasharray="2.5 3.8"/>',
+  unplug: '<path d="m8 16-4 4m6-7-3-3 3-3m1 10 3-3m-2-8 3-3m3 8 3-3M3 3l18 18"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/>',
+  maximize: '<path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/>',
+  x: '<path d="m6 6 12 12M18 6 6 18"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>',
+  'chevron-up': '<path d="m6 15 6-6 6 6"/>',
+  'chevron-down': '<path d="m6 9 6 6 6-6"/>',
+  'chevron-right': '<path d="m9 6 6 6-6 6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  pause: '<path d="M9 5v14m6-14v14"/>', play: '<path d="m8 5 12 7-12 7V5Z"/>',
+};
+const icon = name => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || icons.workflow}</svg>`;
+const $ = id => document.getElementById(id);
+const esc = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+// 状态推导 · 按事件时间与规范优先级判定
+const DAY = 86_400_000;
+const LOG_OFFSET = Date.parse(`1970-01-01T${architecture.log.timezone.slice(1)}:00Z`);
+const DIAGNOSTIC_WINDOW = 60_000;
+const READING_AGE_WINDOW = 30_000;
+const isError = event => ['ERROR', 'FATAL'].includes(event.level);
+const logDate = time => new Date(time + LOG_OFFSET).toISOString();
+const eventTime = time => logDate(time).slice(11, 19);
+const idleDate = time => logDate(time).slice(5, 16).replace('T', ' ');
+const ageText = ms => {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  if (seconds === 0) return '刚刚';
+  if (seconds < 60) return `${seconds} 秒前`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} 分钟前`;
+  return `${Math.floor(seconds / 3600)} 小时前`;
+};
+const recordAge = (time, now) => now - time >= DAY ? idleDate(time) : ageText(now - time);
+function deriveHealth(unit, events, now, connected) {
+  if (!connected) return { key: 'offline', text: '数据已暂停', reason: '展示断开 · 数据已暂停' };
+  const modules = unit.logs ?? [unit.id];
+  if (!modules.length || unit.logReadable === false) {
+    return { key: 'unknown', text: '无日志来源', reason: modules.length ? '该单元的日志来源不可读' : '未配置日志模块' };
+  }
+  const heartbeat = unit.heartbeat;
+  let first, latest, latestHeartbeat, error, warning, future;
+  for (const event of events) {
+    if (!modules.includes(event.module)) continue;
+    if (event.time > now + 5000) {
+      future = event;
+      continue;
+    }
+    if (!first || event.time < first.time) first = event;
+    if (!latest || event.time >= latest.time) latest = event;
+    if (heartbeat && (heartbeat.module === undefined || heartbeat.module === event.module)
+      && event.summary.startsWith(heartbeat.match) && (!latestHeartbeat || event.time >= latestHeartbeat.time)) latestHeartbeat = event;
+    if (now - event.time > DIAGNOSTIC_WINDOW) continue;
+    if (isError(event) && (!error || event.time >= error.time)) error = event;
+    if (event.level === 'WARN' && (!warning || event.time >= warning.time)) warning = event;
+  }
+  const result = (key, text, reason) => ({ key, text, reason: future ? `${reason}。日志时间异常，检查时区或时钟` : reason });
+  const evidence = event => `${eventTime(event.time)} ${event.level} ${event.summary}`;
+  if (!latest) return result('waiting', '等待首条记录', '被跟踪的文件中没有该单元的记录');
+  const awaitingFirstSummary = Boolean(heartbeat && !latestHeartbeat);
+  const period = Number.parseFloat(heartbeat?.every);
+  const overdue = heartbeat ? now - (latestHeartbeat ?? first).time - period * 1000 : 0;
+  const firstSummaryReason = awaitingFirstSummary ? `首条记录 · ${recordAge(first.time, now)}（周期 ${period} 秒），尚未收到${heartbeat.match}` : '';
+  if (awaitingFirstSummary && overdue < 0) return result('waiting-summary', '等待首次汇总', firstSummaryReason);
+  if (error) return result('error', HEALTH.error.hint, evidence(error));
+  const heartbeatAge = latestHeartbeat && (now - latestHeartbeat.time < 1000 ? '0 秒前' : recordAge(latestHeartbeat.time, now));
+  const heartbeatReason = latestHeartbeat ? `最近一次${heartbeat.match} ${heartbeatAge}（周期 ${period} 秒）` : firstSummaryReason;
+  if (overdue > 0 || (awaitingFirstSummary && overdue === 0)) return result('stale', `汇总已超时 ${Math.ceil(overdue / 1000)} 秒`, heartbeatReason);
+  if (warning) return result('warning', HEALTH.warning.hint, evidence(warning));
+  if (latestHeartbeat) return result('normal', '正常', heartbeatReason);
+  const last = recordAge(latest.time, now);
+  if (!heartbeat && now - latest.time <= ACTIVE_WINDOW) return result('active', '活跃', `最近一条记录 · ${last}（活跃窗口 ${ACTIVE_WINDOW / 1000} 秒）`);
+  return result('idle', `空闲 · ${last}`, `最近一条记录 · ${last}`);
+}
+const paramsText = params => Object.entries(params).map(([key, value]) => `${key}=${typeof value === 'string' && /\s|"/.test(value) ? JSON.stringify(value) : value}`).join(' ');
+function metricSamples(metric, events) {
+  return events.filter(event => event.params[metric.key] !== undefined && (!metric.match || event.summary.includes(metric.match)))
+    .map(event => ({ time: event.time, value: event.params[metric.key] }));
+}
+
+// 模拟源 · 每个单元独立计时，相同 task 参数贯穿调度与设备事件
+const histories = new Map(internalUnits.map(unit => [unit.id, []]));
+const healthById = new Map();
+const pending = new Map(internalUnits.map(unit => [unit.id, []]));
+const sourceTimers = new Map();
+let sequence = 0;
+let connected = true;
+let connecting = true;
+let latency = .6;
+let latestDelivery = null;
+let pausedAt = null;
+let taskNumber = 42;
+let simulationElapsed = 0;
+let simulationStart = 0;
+let running = false;
+const simulationClock = () => simulationElapsed + (running ? performance.now() - simulationStart : 0);
+const fired = new Set();
+function createEvent(time, level, module, summary, params = {}, detail = []) {
+  const prefix = `${logDate(time).slice(0, 23).replace('T', ' ')} [${level}] [${module}] ${summary}`;
+  const suffix = paramsText(params);
+  return { id: ++sequence, time, level, module, summary, params, detail, raw: suffix ? `${prefix} ${suffix}` : prefix };
+}
+function seedEvents() {
+  const now = Date.now();
+  const seed = (id, seconds, level, module, summary, params) => {
+    if (byId.get(id).logReadable !== false) histories.get(id).push(createEvent(now - seconds * 1000, level, module, summary, params));
+  };
+  for (let i = 45; i >= 0; i--) {
+    const fps = (29.7 + (i * 7 % 4) / 10).toFixed(1);
+    seed('vision', i * 2 + .5, 'INFO', 'vision', '采集汇总', { fps, frames: Math.round(Number(fps) * 2), dropped: +(i % 11 === 4), window_s: 2 });
+  }
+  seed('vision', 21, 'INFO', 'preview', '网页预览接入', { clients: 1 });
+  for (let i = 3; i >= 0; i--) {
+    const task = taskNumber - i;
+    const age = i * 28 + 5;
+    seed('tasks', age + 3, 'INFO', 'tasks', '开始任务', { task, kind: 'pick_place', from: 'b2', to: 'b5' });
+    seed('arm', age + 2.8, 'INFO', 'arm', '收到移动任务', { task, target: 'pick_b2' });
+    seed('arm', age + 1.5, 'INFO', 'arm', '移动完成', { task, duration_ms: 1333 + (i * 71 % 154) });
+    seed('gripper', age + 1.4, 'INFO', 'gripper', '收到夹爪指令', { task, target_raw: 200, force_pct: 40 });
+    seed('gripper', age + .6, 'INFO', 'gripper', '夹爪到位', { task, opening_raw: 212 + (i * 13 % 21), contact: true });
+    seed('tasks', age, 'INFO', 'tasks', '任务完成', { task, duration_ms: 2560 });
+  }
+  for (const events of histories.values()) events.sort((a, b) => a.time - b.time || a.id - b.id);
+}
+function emit(id, level, module, summary, params, detail) {
+  if (byId.get(id).logReadable === false) return;
+  const now = Date.now();
+  const lag = 480 + (sequence * 37 % 181);
+  // 定期汇总使用采样时刻，连接胶囊单独显示模拟链路延迟。
+  const event = createEvent(now, level, module, summary, params, detail);
+  const events = histories.get(id);
+  const insert = events.findIndex(item => item.time > event.time);
+  if (insert === -1) events.push(event);
+  else events.splice(insert, 0, event);
+  if (events.length > 240) events.shift();
+  latency = lag / 1000;
+  latestDelivery = now;
+  refreshUnit(byId.get(id), now, true);
+  refreshDetail(now, id);
+}
+function enqueue(id, due, ...event) {
+  const queue = pending.get(id);
+  queue.push({ due, event });
+  queue.sort((a, b) => a.due - b.due);
+}
+function planTask(clock) {
+  const task = ++taskNumber;
+  const from = task % 2 ? 'b2' : 'c4';
+  const to = task % 2 ? 'b5' : 'c6';
+  const duration_ms = 1240 + (task * 31 % 260);
+  const fault = task === 43 || task % 7 === 0;
+  emit('tasks', 'INFO', 'tasks', '开始任务', { task, kind: 'pick_place', from, to });
+  enqueue('arm', clock + 320, 'INFO', 'arm', '收到移动任务', { task, target: `pick_${from}`, profile: 2 });
+  enqueue('arm', clock + 320 + duration_ms, 'INFO', 'arm', '移动完成', { task, duration_ms });
+  enqueue('gripper', clock + 2140, 'INFO', 'gripper', '收到夹爪指令', { task, target_raw: 200, force_pct: 40 });
+  if (fault) {
+    enqueue('gripper', clock + 3050, 'ERROR', 'gripper', '夹爪通信超时', { task, timeout_ms: 800, bus: 'rs485' }, [
+      '    at GripperBus::waitForReply (gripper_bus.cpp:104)', '    at GripperNode::command (gripper_node.cpp:77)',
+    ]);
+    enqueue('tasks', clock + 3430, 'WARN', 'tasks', '任务失败', { task, cause: 'gripper_timeout' });
+    enqueue('gripper', clock + 4250, 'INFO', 'gripper', '夹爪通信恢复', { task, bus: 'rs485' });
+  } else {
+    enqueue('gripper', clock + 2950, 'INFO', 'gripper', '夹爪到位', { task, opening_raw: 198 + task * 7 % 31, contact: true });
+    enqueue('tasks', clock + 3260, 'INFO', 'tasks', '任务完成', { task, duration_ms: 3260 });
+  }
+}
+const generatorPeriod = { vision: 1900, perception: 1900, tasks: 160, arm: 120, gripper: 120 };
+const taskSchedule = [6800, 22700, 69400, 97000];
+let nextTask = 0;
+let laterTask = 138000;
+let firstRecognitionAt = null;
+function tickSource(id) {
+  if (!running) return;
+  const clock = simulationClock();
+  let delay = generatorPeriod[id];
+  const queue = pending.get(id);
+  while (queue.length && queue[0].due <= clock) emit(id, ...queue.shift().event);
+  const sample = Math.floor(clock / 1900);
+  // 暂停两路定期汇总，演示连接正常但近期无记录的状态。
+  const reporting = clock < 29000 || clock >= 42100;
+  if (id === 'vision' && reporting) {
+    const fps = (29.6 + (sample * 7 % 5) / 10).toFixed(1);
+    emit(id, 'INFO', id, '采集汇总', { fps, frames: Math.round(Number(fps) * 2), dropped: +(sample % 11 === 4), window_s: 2 });
+  }
+  if (id === 'vision' && clock >= 31000 && clock < 36600 && !fired.has('preview')) {
+    fired.add('preview');
+    emit(id, 'INFO', 'preview', '网页预览接入', { clients: 1 });
+  }
+  if (id === 'perception') {
+    if (firstRecognitionAt === null) {
+      emit(id, 'INFO', id, '模型加载完成');
+      firstRecognitionAt = clock + Number.parseFloat(byId.get(id).heartbeat.every) * 1500;
+    }
+    if (clock < firstRecognitionAt) delay = firstRecognitionAt - clock;
+    else if (reporting) emit(id, 'INFO', id, '识别汇总', { pieces: sample % 13 < 4 ? 31 : 32, latency_ms: 39 + (sample * 7 % 10), window_s: 2 });
+    const cycle = Math.floor(clock / 92000);
+    if (clock % 92000 >= 68000 && !fired.has(`depth-${cycle}`)) {
+      fired.add(`depth-${cycle}`);
+      emit(id, 'WARN', 'scene', '深度质量不足，拒绝定位', { piece_id: 17, valid_ratio: .31 });
+    }
+  }
+  if (id === 'tasks' && (clock >= taskSchedule[nextTask] || clock >= laterTask)) {
+    if (nextTask < taskSchedule.length) nextTask++;
+    else laterTask += taskNumber % 2 ? 24500 : 34900;
+    planTask(clock);
+  }
+  sourceTimers.set(id, setTimeout(() => tickSource(id), delay));
+}
+function startSources(initial = false) {
+  running = true;
+  simulationStart = performance.now();
+  Object.keys(generatorPeriod).forEach((id, index) => {
+    sourceTimers.set(id, setTimeout(() => tickSource(id), initial ? 140 + index * 75 : index * 55));
+  });
+}
+function stopSources() {
+  simulationElapsed = simulationClock();
+  running = false;
+  sourceTimers.forEach(clearTimeout);
+  sourceTimers.clear();
+}
+
+// 渲染 · 画板、实时卡片、详情与图例
+const board = $('board');
+const world = $('world');
+const panel = $('panel');
+const panelContent = $('panel-content');
+const topConnection = $('connection');
+const cardViews = new Map();
+const wireViews = [];
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let selectedId = null;
+let hoverId = null;
+let focusId = null;
+let activeTab = 'overview';
+let eventFilter = 'ALL';
+let scrollPaused = false;
+let eventView;
+let graphReady = false;
+let pendingWires = 0;
+let toastTimer;
+const svgNS = 'http://www.w3.org/2000/svg';
+function svgElement(name, attributes = {}) {
+  const element = document.createElementNS(svgNS, name);
+  for (const [attribute, value] of Object.entries(attributes)) element.setAttribute(attribute, value);
+  return element;
+}
+function setText(element, value) {
+  if (element.textContent !== value) element.textContent = value;
+}
+function setHidden(element, value) {
+  element.toggleAttribute('hidden', value);
+}
+function setPill(element, health) {
+  if (element.dataset.health === health.key && element.dataset.text === health.text) return;
+  if (element.dataset.health !== health.key) {
+    element.className = `pill state-${health.key}`;
+    element.innerHTML = `${icon(HEALTH[health.key].icon)}<span></span>`;
+  }
+  element.dataset.health = health.key;
+  element.dataset.text = health.text;
+  element.lastElementChild.textContent = health.text;
+  element.setAttribute('aria-label', health.text === HEALTH[health.key].name ? health.text : `${HEALTH[health.key].name} · ${health.text}`);
+  element.title = HEALTH[health.key].name;
+}
+function animateOnce(element, name, duration) {
+  if (reducedMotion.matches) return;
+  element.classList.remove(name);
+  void element.offsetWidth;
+  element.classList.add(name);
+  setTimeout(() => element.classList.remove(name), duration);
+}
+function renderBoard() {
+  for (const group of architecture.groups) {
+    const { x, y, width, height } = groupLayout[group.id];
+    const element = document.createElement('div');
+    element.className = 'group caption';
+    Object.assign(element.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
+    element.textContent = group.name;
+    $('groups').append(element);
+  }
+  const resize = new ResizeObserver(scheduleWires);
+  sortedUnits.forEach((unit, index) => {
+    const external = unit.kind === 'external';
+    const slot = document.createElement('div');
+    slot.className = `node-slot${external ? ' external' : ''}`;
+    slot.classList.toggle('external-input', unit.id === 'd405');
+    const [x, y] = nodeLayout[unit.id];
+    Object.assign(slot.style, { left: `${x}px`, top: `${y}px` });
+    slot.style.setProperty('--enter-delay', `${index * 30}ms`);
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `node${external ? ' external-node' : ''}`;
+    card.dataset.unit = unit.id;
+    card.setAttribute('aria-expanded', 'false');
+    card.setAttribute('aria-controls', 'panel');
+    const metrics = unit.metrics?.slice(0, 3) || [];
+    card.innerHTML = `<span class="node-head"><span class="unit-icon">${icon(unit.icon)}</span><span class="node-title">${esc(unit.name)}</span>${external ? '' : '<span class="node-light" aria-hidden="true"></span>'}</span>
+      <span class="node-summary" title="${esc(unit.summary)}">${esc(unit.summary)}</span>${external ? '' : `
+      <span class="status-row"><span class="pill"></span></span>
+      ${metrics.length ? `<span class="node-metrics" style="--columns:${metrics.length}">${metrics.map(metric => `<span class="node-metric"><span class="metric-label caption">${esc(metric.label)}</span>${metricDisplay(metric)}</span>`).join('')}</span>` : ''}
+      <span class="node-last"><time></time><span class="node-last-text"></span></span>`}`;
+    slot.append(card);
+    $('nodes').append(slot);
+    cardViews.set(unit.id, {
+      slot, card, pill: card.querySelector('.pill'),
+      values: card.querySelectorAll('.metric-display'), samples: [], latest: card.querySelector('.node-last'),
+      light: card.querySelector('.node-light'), lastFlash: 0,
+    });
+    card.addEventListener('pointerenter', event => {
+      if (event.pointerType !== 'touch' && !pan?.moved) { hoverId = unit.id; updateHighlight(); }
+    });
+    card.addEventListener('pointerleave', () => { if (hoverId === unit.id) { hoverId = null; updateHighlight(); } });
+    card.addEventListener('focus', () => { if (card.matches(':focus-visible')) { focusId = unit.id; updateHighlight(); } });
+    card.addEventListener('blur', () => { if (focusId === unit.id) { focusId = null; updateHighlight(); } });
+    card.addEventListener('click', event => {
+      if (blockBoardClick) return;
+      const tab = event.target.closest('.node-last.is-attention') ? 'events' : 'overview';
+      selectUnit(unit.id, event.detail === 0, tab);
+    });
+    card.addEventListener('keydown', event => moveFocus(event, unit.id));
+    resize.observe(card);
+  });
+  for (const flow of flows) {
+    const group = svgElement('g', { class: 'wire' });
+    const title = svgElement('title');
+    title.textContent = `${byId.get(flow.from).name} → ${byId.get(flow.to).name} · ${flow.label}${flow.via ? ` · ${flow.via}` : ''}`;
+    const path = svgElement('path', { class: 'wire-path', 'marker-end': 'url(#arrow)' });
+    const label = svgElement('g', { class: 'wire-label' });
+    const width = [...flow.label].length * 11 + 14;
+    const background = svgElement('rect', { x: -width / 2, y: -10, width, height: 20, rx: 10 });
+    const text = svgElement('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central' });
+    text.textContent = flow.label;
+    label.append(background, text);
+    group.append(title, path);
+    $('wires').insertBefore(group, $('wire-labels'));
+    $('wire-labels').append(label);
+    wireViews.push({ ...flow, group, path, label, labelWidth: width });
+  }
+  graphReady = true;
+  refreshAll();
+  drawWires();
+}
+function horizontal(x1, y1, x2, y2) {
+  const offset = (x2 - x1) * .48;
+  return `M${x1} ${y1} C${x1 + offset} ${y1} ${x2 - offset} ${y2} ${x2} ${y2}`;
+}
+function wireRoute(wire) {
+  const compact = board.classList.contains('is-compact');
+  const [x, y] = nodeLayout[wire.from];
+  const [tx, ty] = nodeLayout[wire.to];
+  const source = cardViews.get(wire.from).slot;
+  const target = cardViews.get(wire.to).slot;
+  const right = x + source.offsetWidth + 2;
+  const left = tx - 2;
+  const bottom = y + source.offsetHeight + 2;
+  const midY = y + source.offsetHeight / 2;
+  const port = compact ? 24 : 64;
+  const devicePort = compact ? 44 : 64;
+  const upper = y + port;
+  const targetUpper = ty + port;
+  switch (`${wire.from}-${wire.to}`) {
+    case 'd405-vision': return `M${right} ${ty + devicePort} H${left}`;
+    case 'vision-perception': {
+      const cx = x + 124;
+      return `M${cx} ${bottom} C${cx + 4} ${bottom + 30} ${cx - 4} ${ty - 32} ${cx} ${ty - 2}`;
+    }
+    case 'arm-perception': {
+      // 反馈沿外围返回，给与输入线交会的位置留出断口。
+      const cx = x + 225;
+      const cross = nodeLayout.vision[1] + devicePort;
+      return `M${cx} ${y - 2} C${cx} 74 ${cx - 12} 42 ${cx - 58} 42 H251 Q204 42 204 96 V${cross - 7} M204 ${cross + 7} V${targetUpper - 21} Q204 ${targetUpper} ${left} ${targetUpper}`;
+    }
+    case 'vision-handeye':
+    case 'handeye-arm':
+    case 'tasks-gripper': return `M${right} ${upper} H${left}`;
+    case 'tasks-arm': return horizontal(right, y + 24, left, ty + (compact ? 55 : 133));
+    case 'arm-nova5': return `M${right} ${y + devicePort} H${left}`;
+    case 'gripper-ag95': {
+      const height = y + (compact ? 57 : 75);
+      return `M${right} ${height} H${left}`;
+    }
+    case 'operator-gripper': {
+      const end = ty + (compact ? 66 : 151);
+      // 沿“执行”分组右缘外侧回到夹爪，坐标随分组位置计算。
+      const edge = groupLayout.acting.x + groupLayout.acting.width;
+      return `M${x - 2} ${midY} H${edge + 28} Q${edge + 14} ${midY} ${edge + 14} ${midY - 14} V${end + 14} Q${edge + 14} ${end} ${edge} ${end} H${tx + target.offsetWidth + 2}`;
+    }
+  }
+}
+function labelPosition(path, width, occupied) {
+  const length = path.getTotalLength();
+  for (let shift = 0; shift <= length / 2; shift += 4) {
+    for (const offset of shift ? [shift, -shift] : [0]) {
+      const { x, y } = path.getPointAtLength(length / 2 + offset);
+      const box = { left: x - width / 2 - 3, right: x + width / 2 + 3, top: y - 13, bottom: y + 13 };
+      if (occupied.some(other => box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top)) continue;
+      occupied.push(box);
+      return { x, y };
+    }
+  }
+}
+function drawWires() {
+  pendingWires = 0;
+  const occupied = [...cardViews].map(([id, { slot }]) => {
+    const [left, top] = nodeLayout[id];
+    return { left, right: left + slot.offsetWidth, top: top - 2, bottom: top + slot.offsetHeight };
+  });
+  for (const wire of wireViews) {
+    wire.path.setAttribute('d', wireRoute(wire));
+    const position = labelPosition(wire.path, wire.labelWidth, occupied);
+    wire.label.setAttribute('visibility', position ? 'visible' : 'hidden');
+    if (position) wire.label.setAttribute('transform', `translate(${position.x} ${position.y})`);
+  }
+}
+function scheduleWires() {
+  if (!pendingWires) pendingWires = requestAnimationFrame(drawWires);
+}
+function updateHighlight() {
+  const focus = selectedId || hoverId || focusId;
+  const related = new Set([focus]);
+  for (const wire of wireViews) {
+    const matchesFocus = wire.from === focus || wire.to === focus;
+    for (const element of [wire.group, wire.label]) {
+      element.classList.toggle('is-related', matchesFocus);
+      element.classList.toggle('is-dimmed', Boolean(focus) && !matchesFocus);
+    }
+    wire.group.classList.toggle('is-flowing', Boolean(selectedId) && matchesFocus);
+    wire.path.setAttribute('marker-end', matchesFocus ? 'url(#arrow-selected)' : 'url(#arrow)');
+    if (matchesFocus) { related.add(wire.from); related.add(wire.to); }
+  }
+  for (const [id, view] of cardViews) view.card.classList.toggle('is-related', related.has(id));
+}
+function metricDisplay(metric) {
+  return `<span class="metric-display"><span class="metric-value" data-empty>—</span>${metric.unit ? ` <span class="metric-unit" hidden>${esc(metric.unit)}</span>` : ''} <span class="metric-age" hidden></span></span>`;
+}
+function showMetric(element, sample, now) {
+  const value = element.querySelector('.metric-value');
+  const unit = element.querySelector('.metric-unit');
+  const age = element.querySelector('.metric-age');
+  const aged = sample && now - sample.time > READING_AGE_WINDOW;
+  setText(value, sample ? String(sample.value) : '—');
+  value.toggleAttribute('data-empty', !sample);
+  if (unit) setHidden(unit, !sample);
+  setHidden(age, !aged);
+  if (aged) setText(age, `· ${recordAge(sample.time, now)}`);
+}
+function renderRecentEvent(view, event) {
+  const row = view.latest;
+  const time = row.querySelector('time');
+  const summary = row.querySelector('.node-last-text');
+  if (!event) {
+    setText(summary, '暂无事件');
+    return;
+  }
+  const attention = event.level === 'WARN' || isError(event);
+  row.classList.toggle('is-attention', attention);
+  row.dataset.level = event.level;
+  row.title = [event.raw, ...event.detail].join('\n');
+  setText(time, eventTime(event.time));
+  time.dateTime = new Date(event.time).toISOString();
+  const parameters = paramsText(event.params);
+  const text = `${attention ? `${event.level} ` : ''}${event.summary}${parameters ? ` ${parameters}` : ''}`;
+  setText(summary, text);
+  if (!attention || summary.scrollHeight <= 54) return;
+  // 按真实换行测量，把提示和预览一起限制在三行内。
+  const characters = [...text];
+  const preview = count => `${characters.slice(0, count).join('').trimEnd()}…点开看全文`;
+  let low = 0, high = characters.length;
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    summary.textContent = preview(middle);
+    if (summary.scrollHeight > 54) high = middle;
+    else low = middle;
+  }
+  summary.textContent = preview(low);
+}
+function refreshUnit(unit, now, received = false) {
+  const view = cardViews.get(unit.id);
+  if (!view) return;
+  const events = histories.get(unit.id);
+  const health = deriveHealth(unit, events, now, connected);
+  const previous = healthById.get(unit.id);
+  healthById.set(unit.id, health);
+  setPill(view.pill, health);
+  if (previous?.key !== health.key) {
+    if (previous) view.card.classList.remove(`state-${previous.key}`);
+    view.card.classList.add(`state-${health.key}`);
+    if (previous && ['error', 'warning', 'stale'].includes(health.key)) animateOnce(view.card, 'is-pulsing', 610);
+  }
+  if (received || !previous) {
+    view.samples = (unit.metrics || []).slice(0, 3).map(metric => metricSamples(metric, events).at(-1));
+    if (!previous || view.recentEvent !== events.at(-1)) {
+      view.recentEvent = events.at(-1);
+      renderRecentEvent(view, view.recentEvent);
+    }
+  }
+  view.values.forEach((value, i) => showMetric(value, view.samples[i], now));
+  if (received && now - view.lastFlash >= 1000) {
+    view.lastFlash = now;
+    animateOnce(view.light, 'flash', 610);
+  }
+}
+function renderConnection(now = Date.now()) {
+  const live = latestDelivery !== null && now - latestDelivery <= ACTIVE_WINDOW;
+  let state, text, symbol;
+  if (!connected) {
+    state = 'warning';
+    text = '展示断开 · 数据已暂停';
+    symbol = icon('triangle-alert');
+  } else if (connecting) {
+    state = 'waiting';
+    text = '连接中…';
+    symbol = icon('circle-dashed');
+  } else {
+    state = live ? 'normal' : 'idle';
+    symbol = '<span class="connection-dot" aria-hidden="true"></span>';
+    if (live) text = `实时 · ${latency.toFixed(1)} s`;
+    else {
+      const last = latestDelivery ?? Math.max(...[...histories.values()].map(events => events.at(-1)?.time ?? -Infinity));
+      text = Number.isFinite(last) ? `已连接 · 最近记录 ${now - last < 1000 ? '0 秒前' : recordAge(last, now)}` : '已连接 · 等待首条记录';
+    }
+  }
+  if (topConnection.dataset.text === text) return;
+  topConnection.dataset.text = text;
+  topConnection.className = `connection pill state-${state}`;
+  topConnection.innerHTML = `${symbol}<span>${text}</span>`;
+  topConnection.title = state === 'normal' ? '模拟日志传输延迟' : text;
+}
+function refreshAll() {
+  const now = Date.now();
+  internalUnits.forEach(unit => refreshUnit(unit, now));
+  refreshDetail(now);
+  renderConnection(now);
+  if ($('search-dialog').open) updateSearchStates();
+}
+function readingCard(metric) {
+  return `<div class="reading" data-metric="${esc(metric.key)}"><span class="caption metric-label">${esc(metric.label)}</span>
+    <div>${metricDisplay(metric)}</div>
+    <svg class="spark" viewBox="0 0 132 40" preserveAspectRatio="none" role="img" aria-label="${esc(metric.label)}近 2 分钟走势"><path class="baseline" d="M2 36.5H130"/><path class="sparkline"/><circle r="2" hidden/></svg></div>`;
+}
+function sparkDomain(values) {
+  if (!values.length) return [0, 1];
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const center = (min + max) / 2;
+  const half = Math.max((max - min) / 2, Math.max(Math.abs(min), Math.abs(max)) * .1, .5);
+  return [center - half, center + half];
+}
+function updateReadings(unit, now) {
+  const events = histories.get(unit.id) || [];
+  const chartTime = connected ? now : pausedAt;
+  panelContent.querySelectorAll('[data-metric]').forEach(card => {
+    const metric = unit.metrics.find(item => item.key === card.dataset.metric);
+    const samples = metricSamples(metric, events);
+    showMetric(card.querySelector('.metric-display'), samples.at(-1), now);
+    const points = samples.filter(sample => chartTime - sample.time <= 120000 && Number.isFinite(Number(sample.value)));
+    const [min, max] = sparkDomain(points.map(sample => Number(sample.value)));
+    const path = card.querySelector('.sparkline');
+    const dot = card.querySelector('circle');
+    const coords = points.map(sample => [
+      (2 + 128 * clamp((sample.time - (chartTime - 120000)) / 120000, 0, 1)).toFixed(2),
+      (33 - 27 * (Number(sample.value) - min) / (max - min)).toFixed(2),
+    ]);
+    path.setAttribute('d', coords.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' '));
+    setHidden(dot, !coords.length);
+    if (coords.length) {
+      const [cx, cy] = coords.at(-1);
+      dot.setAttribute('cx', cx);
+      dot.setAttribute('cy', cy);
+    }
+  });
+}
+function relationSection(title, unit, upstream) {
+  const endpoints = flows.filter(flow => upstream ? flow.to === unit.id : flow.from === unit.id);
+  return `<section><h3 class="section-title">${title}</h3>${endpoints.length ? `<ul class="relations">${endpoints.map(flow => {
+    const other = byId.get(upstream ? flow.from : flow.to);
+    return `<li><button class="relation" type="button" data-jump="${other.id}"><span class="unit-icon">${icon(other.icon)}</span><span><span class="relation-name">${esc(other.name)}</span><span class="relation-meta caption">${esc(flow.label)}${flow.via ? ` · <span class="mono">${esc(flow.via)}</span>` : ''}</span></span>${icon('chevron-right')}</button></li>`;
+  }).join('')}</ul>` : `<p class="empty-text">无${title}</p>`}</section>`;
+}
+function copyRows(items, listClass) {
+  return `<ul class="${listClass}">${items.map(item => `<li><code>${esc(item)}</code><button class="tool" type="button" data-copy="${esc(item)}" aria-label="复制 ${esc(item)}" title="复制">${icon('copy')}</button></li>`).join('')}</ul>`;
+}
+function compositionSections(unit) {
+  const groups = [['组成部分', unit.parts], ['源码目录', unit.code], ['启动入口', unit.entry ? [unit.entry] : null]];
+  return groups.map(([title, items]) => `<section><h3 class="section-title">${title}</h3>${items?.length ? copyRows(items, 'composition-list') : '<p class="empty-text">未配置</p>'}</section>`).join('');
+}
+function eventMarkup(event) {
+  const continuation = event.detail.length ? `<details><summary>展开续行</summary><pre>${esc(event.detail.join('\n'))}</pre></details>` : '';
+  const params = paramsText(event.params);
+  return `<li class="event-row${isError(event) ? ' error' : ''}" data-event="${event.id}" title="${esc(event.raw)}">
+    <div class="event-meta"><time datetime="${new Date(event.time).toISOString()}">${logDate(event.time).slice(11, 23)}</time><span class="level ${event.level}">${event.level}</span><span>${esc(event.module)}</span></div>
+    <div>${esc(event.summary)}${params ? ` <span class="event-params">${esc(params)}</span>` : ''}</div>${continuation}</li>`;
+}
+function renderEvents(unit) {
+  const levels = [['ALL', '全部'], ['INFO', 'INFO'], ['WARN', 'WARN'], ['ERROR', 'ERROR']];
+  panelContent.innerHTML = `<div class="tab-body event-screen"><div class="event-tools"><div class="filters" role="group" aria-label="事件等级">${levels.map(([key, name]) => `<button class="tool filter" type="button" data-filter="${key}" aria-pressed="${eventFilter === key}">${name}</button>`).join('')}</div>
+    <button id="pause-scroll" class="tool pause-tool" type="button" aria-pressed="${scrollPaused}"></button></div>
+    <div class="event-scroll" tabindex="0" aria-label="事件日志"><ol class="event-list"></ol><p class="empty-text" hidden>没有符合条件的事件</p></div></div>`;
+  eventView = {
+    scroll: panelContent.querySelector('.event-scroll'), list: panelContent.querySelector('.event-list'),
+    empty: panelContent.querySelector('.empty-text'), ids: new Set(),
+  };
+  updatePauseControl();
+  updateEvents(unit);
+}
+function updatePauseControl() {
+  const button = $('pause-scroll');
+  button.setAttribute('aria-pressed', String(scrollPaused));
+  button.innerHTML = `${icon(scrollPaused ? 'play' : 'pause')}<span>${scrollPaused ? '恢复滚动' : '暂停滚动'}</span>`;
+  button.title = scrollPaused ? '恢复自动滚动' : '暂停自动滚动';
+}
+function updateEvents(unit, reset = false) {
+  if (!eventView) return;
+  const { scroll, list, empty, ids } = eventView;
+  const keepScroll = scrollPaused || list.querySelector('details[open]');
+  const previousTop = scroll.scrollTop;
+  const events = (histories.get(unit.id) || []).filter(event => eventFilter === 'ALL' || eventFilter === event.level || (eventFilter === 'ERROR' && isError(event)));
+  if (reset) { list.replaceChildren(); ids.clear(); }
+  if (ids.size) {
+    const kept = new Set(events.map(event => event.id));
+    for (const child of [...list.children]) {
+      const id = Number(child.dataset.event);
+      if (!kept.has(id)) { child.remove(); ids.delete(id); }
+    }
+  }
+  events.forEach((event, index) => {
+    if (ids.has(event.id)) return;
+    const next = list.children[index];
+    if (next) next.insertAdjacentHTML('beforebegin', eventMarkup(event));
+    else list.insertAdjacentHTML('beforeend', eventMarkup(event));
+    ids.add(event.id);
+  });
+  setHidden(empty, Boolean(events.length));
+  if (!keepScroll || reset) scroll.scrollTop = scroll.scrollHeight;
+  else scroll.scrollTop = previousTop;
+}
+function setActiveTab(tab, animate = true) {
+  activeTab = tab;
+  eventView = null;
+  const unit = byId.get(selectedId);
+  for (const button of $('tabs').querySelectorAll('button')) {
+    const active = button.dataset.tab === tab;
+    button.setAttribute('aria-selected', String(active));
+    button.tabIndex = active ? 0 : -1;
+  }
+  panelContent.setAttribute('aria-labelledby', `tab-${tab}`);
+  if (tab === 'events') renderEvents(unit);
+  else {
+    let html = '';
+    if (tab === 'overview') {
+      if (unit.metrics?.length) html += `<section><h3 class="section-title">读数 <span class="caption empty-text">· 近 2 分钟</span></h3><div class="readings">${unit.metrics.map(readingCard).join('')}</div></section>`;
+      html += relationSection('上游单元', unit, true) + relationSection('下游单元', unit, false);
+    } else if (tab === 'components') html = compositionSections(unit);
+    else html = `<section><h3 class="section-title">文档引用</h3>${unit.docs?.length ? copyRows(unit.docs, 'doc-list') : '<p class="empty-text">未配置文档引用</p>'}</section><p class="empty-text">M2 起在此渲染文档</p>`;
+    panelContent.innerHTML = `<div class="tab-body${animate ? ' is-switching' : ''}">${html}</div>`;
+  }
+  panelContent.scrollTop = 0;
+  refreshDetail(Date.now());
+}
+function refreshDetail(now, changedId) {
+  if (!selectedId || (changedId && changedId !== selectedId)) return;
+  const unit = byId.get(selectedId);
+  const health = healthById.get(selectedId);
+  if (health) {
+    setPill($('detail-health'), health);
+    setText($('detail-reason'), health.reason);
+  }
+  if (activeTab === 'overview') updateReadings(unit, now);
+  if (activeTab === 'events' && changedId) updateEvents(unit);
+}
+function renderLegend() {
+  $('legend-popover').innerHTML = Object.entries(HEALTH).map(([key, value]) => `<li><span class="pill state-${key}">${icon(value.icon)}${value.name}</span><span class="caption">${value.hint}</span></li>`).join('');
+}
+function showToast(message) {
+  const toast = $('toast');
+  clearTimeout(toastTimer);
+  toast.textContent = message;
+  toast.hidden = false;
+  toastTimer = setTimeout(() => { toast.hidden = true; }, 1700);
+}
+
+// 交互 · 镜头、键盘、搜索、实时连接与窄屏抽屉
+const minScale = .4;
+const maxScale = 1.6;
+const camera = { x: 0, y: 0, scale: 1 };
+let cameraFrame = 0;
+let introTimer = 0;
+let pan = null;
+let blockBoardClick = false;
+let drawerDrag = null;
+const narrow = matchMedia('(width < 900px)');
+const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+const themeParam = params.get('theme');
+let chosenTheme = ['light', 'dark'].includes(themeParam) ? themeParam : undefined;
+function paintCamera() {
+  const { x, y, scale } = camera;
+  world.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+  const step = 20 * scale;
+  board.style.setProperty('--grid-step', `${step}px`);
+  board.style.setProperty('--grid-x', `${x % step}px`);
+  board.style.setProperty('--grid-y', `${y % step}px`);
+  const compact = scale < .6;
+  if (board.classList.contains('is-compact') !== compact) {
+    board.classList.toggle('is-compact', compact);
+    if (!compact) {
+      for (const view of cardViews.values()) {
+        if (view.latest?.classList.contains('is-attention')) renderRecentEvent(view, view.recentEvent);
+      }
+    }
+    scheduleWires();
+  }
+  setText($('zoom-readout'), `${Math.round(scale * 100)}%`);
+  $('zoom-in').disabled = scale >= maxScale - .0001;
+  $('zoom-out').disabled = scale <= minScale + .0001;
+}
+function easeOut(progress) {
+  // 求出 cubic-bezier(0.32, 0.72, 0, 1) 在该时间上的进度。
+  let low = 0, high = 1;
+  for (let i = 0; i < 12; i++) {
+    const t = (low + high) / 2;
+    const x = .96 * (1 - t) ** 2 * t + t ** 3;
+    if (x < progress) low = t;
+    else high = t;
+  }
+  const t = (low + high) / 2;
+  return 2.16 * (1 - t) ** 2 * t + 3 * (1 - t) * t ** 2 + t ** 3;
+}
+function moveCamera(target, animate = true) {
+  cancelAnimationFrame(cameraFrame);
+  if (!animate || reducedMotion.matches) {
+    Object.assign(camera, target);
+    paintCamera();
+    return;
+  }
+  const start = { ...camera };
+  const startTime = performance.now();
+  function frame(now) {
+    const progress = clamp((now - startTime) / 450, 0, 1);
+    const factor = progress === 1 ? 1 : easeOut(progress);
+    for (const key of ['x', 'y', 'scale']) camera[key] = start[key] + (target[key] - start[key]) * factor;
+    paintCamera();
+    if (progress < 1) cameraFrame = requestAnimationFrame(frame);
+  }
+  cameraFrame = requestAnimationFrame(frame);
+}
+function viewportFor(hasPanel, forFit = false) {
+  let width = board.clientWidth;
+  let bottom = board.clientHeight - 12;
+  if (hasPanel && narrow.matches) bottom -= panel.offsetHeight;
+  else {
+    if (hasPanel) width -= panel.offsetWidth + 24;
+    if (forFit) bottom -= Math.max($('legend-toggle').offsetHeight, $('zoom-control').offsetHeight) + 12;
+  }
+  const top = $('brand').closest('header').getBoundingClientRect().bottom + (forFit ? 12 : 0);
+  if (bottom <= top + 28) bottom = top + 28;
+  return { width, top, bottom };
+}
+function fittedCamera(hasPanel = Boolean(selectedId)) {
+  const { width, top, bottom } = viewportFor(hasPanel, true);
+  const horizontalPadding = narrow.matches ? 24 : 64;
+  const scale = clamp(Math.min((width - horizontalPadding) / WORLD.width, (bottom - top - 12) / WORLD.height, 1), minScale, maxScale);
+  return { x: width / 2 - (WORLD.x + WORLD.width / 2) * scale,
+    y: (top + bottom) / 2 - (WORLD.y + WORLD.height / 2) * scale, scale };
+}
+function clearIntro() {
+  clearTimeout(introTimer);
+}
+function fitView(animate = true) {
+  if (!graphReady) return;
+  clearIntro();
+  toggleLegend(false);
+  if (narrow.matches && selectedId) { centerUnit(selectedId, animate); return; }
+  moveCamera(fittedCamera(), animate);
+}
+function zoomAt(next, x, y) {
+  if (!graphReady) return;
+  clearIntro();
+  const scale = clamp(next, minScale, maxScale);
+  const ratio = scale / camera.scale;
+  moveCamera({ x: x - (x - camera.x) * ratio, y: y - (y - camera.y) * ratio, scale }, false);
+}
+function zoomFromControls(factor) {
+  const { width, top, bottom } = viewportFor(Boolean(selectedId));
+  zoomAt(camera.scale * factor, width / 2, (top + bottom) / 2);
+}
+function centerUnit(id, animate = true) {
+  const [x, y] = nodeLayout[id];
+  const { slot } = cardViews.get(id);
+  const { width, top, bottom } = viewportFor(true);
+  const compactHeight = byId.get(id).kind === 'external' ? 49 : 81;
+  const fullHeight = board.classList.contains('is-compact') ? Number(slot.dataset.fullHeight) || compactHeight : slot.offsetHeight;
+  let scale = Math.max(camera.scale, .72);
+  let height = fullHeight;
+  if (narrow.matches) {
+    const availableHeight = bottom - top - 8;
+    const availableWidth = (width - 16) / slot.offsetWidth;
+    scale = Math.min(Math.max(camera.scale, .6), availableWidth, availableHeight / fullHeight);
+    if (scale < .6) {
+      height = board.classList.contains('is-compact') ? slot.offsetHeight : compactHeight;
+      scale = clamp(Math.min(.59, availableWidth, availableHeight / height), minScale, maxScale);
+    }
+  }
+  if (!narrow.matches) {
+    // 宽屏：把选中单元及其相邻单元一起放进面板左侧可见区，缩放不超过当前值，保留上下游上下文。
+    const ids = new Set([id]);
+    for (const wire of wireViews) {
+      if (wire.from === id) ids.add(wire.to);
+      if (wire.to === id) ids.add(wire.from);
+    }
+    let left = Infinity, upper = Infinity, right = -Infinity, lower = -Infinity;
+    for (const key of ids) {
+      const [nx, ny] = nodeLayout[key];
+      const box = cardViews.get(key).slot;
+      left = Math.min(left, nx); upper = Math.min(upper, ny);
+      right = Math.max(right, nx + box.offsetWidth); lower = Math.max(lower, ny + box.offsetHeight);
+    }
+    const pad = 40;
+    const fit = Math.min((width - 2 * pad) / (right - left), (bottom - top - 2 * pad) / (lower - upper));
+    scale = clamp(Math.min(camera.scale, fit), minScale, maxScale);
+    moveCamera({ x: width / 2 - (left + right) / 2 * scale, y: (top + bottom) / 2 - (upper + lower) / 2 * scale, scale }, animate);
+    return;
+  }
+  moveCamera({ x: width / 2 - (x + slot.offsetWidth / 2) * scale,
+    y: (top + bottom) / 2 - (y + height / 2) * scale, scale }, animate);
+}
+function selectUnit(id, moveFocusToPanel = false, tab = 'overview', animate = true) {
+  clearIntro();
+  const unit = byId.get(id);
+  if (!unit) return;
+  const old = selectedId && cardViews.get(selectedId).card;
+  if (old) old.setAttribute('aria-expanded', 'false');
+  selectedId = id;
+  hoverId = null;
+  focusId = null;
+  toggleLegend(false);
+  const view = cardViews.get(id);
+  view.card.setAttribute('aria-expanded', 'true');
+  if (animate) animateOnce(view.card, 'just-selected', 260);
+  $('detail-icon').innerHTML = icon(unit.icon);
+  setText($('detail-title'), unit.name);
+  setText($('detail-summary'), unit.summary);
+  setHidden($('detail-status'), unit.kind === 'external');
+  setHidden($('detail-reason'), unit.kind === 'external');
+  eventFilter = 'ALL';
+  scrollPaused = false;
+  setActiveTab(tab, false);
+  panel.inert = false;
+  document.body.classList.add('panel-open');
+  updateHighlight();
+  centerUnit(id, animate);
+  if (moveFocusToPanel) $('close-panel').focus({ preventScroll: true });
+}
+function closePanel(restoreFocus = false) {
+  if (!selectedId) return;
+  const { card } = cardViews.get(selectedId);
+  selectedId = null;
+  hoverId = null;
+  focusId = null;
+  card.setAttribute('aria-expanded', 'false');
+  if (restoreFocus || panel.contains(document.activeElement)) {
+    card.focus({ preventScroll: true });
+    focusId = null;
+  }
+  document.body.classList.remove('panel-open');
+  panel.inert = true;
+  panel.style.removeProperty('--drawer-drag');
+  updateHighlight();
+}
+function moveFocus(event, id) {
+  const vectors = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  if (!vectors[event.key]) return;
+  const [vx, vy] = vectors[event.key];
+  const source = cardViews.get(id).slot;
+  const sourceBox = source.getBoundingClientRect();
+  const candidates = flows.filter(flow => flow.from === id || flow.to === id).map(flow => {
+    const peer = flow.from === id ? flow.to : flow.from;
+    const view = cardViews.get(peer);
+    const box = view.slot.getBoundingClientRect();
+    const dx = box.left + box.width / 2 - sourceBox.left - sourceBox.width / 2;
+    const dy = box.top + box.height / 2 - sourceBox.top - sourceBox.height / 2;
+    return { view, box, alignment: (dx * vx + dy * vy) / Math.hypot(dx, dy) };
+  }).filter(candidate => candidate.alignment > .1).sort((a, b) => b.alignment - a.alignment);
+  if (!candidates.length) return;
+  event.preventDefault();
+  const { view, box } = candidates[0];
+  const { width, top, bottom } = viewportFor(Boolean(selectedId));
+  if (box.left < 12 || box.right > width - 12 || box.top < top || box.bottom > bottom) {
+    moveCamera({ x: camera.x + width / 2 - (box.left + box.width / 2),
+      y: camera.y + (top + bottom) / 2 - (box.top + box.height / 2), scale: camera.scale });
+  }
+  view.card.focus({ preventScroll: true });
+}
+
+let searchMatches = [];
+let searchIndex = 0;
+function updateSearchStates() {
+  $('search-results').querySelectorAll('[data-result]').forEach(row => {
+    const pill = row.querySelector('.pill');
+    const health = healthById.get(row.dataset.result);
+    if (health && pill) setPill(pill, health);
+  });
+}
+function renderSearch() {
+  const tokens = $('search-input').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  searchMatches = sortedUnits.filter(unit => {
+    const contents = [unit.name, unit.id, unit.summary, ...(unit.logs || []), ...(unit.parts || [])].join(' ').toLowerCase();
+    return tokens.every(token => contents.includes(token));
+  });
+  searchIndex = 0;
+  $('search-results').innerHTML = searchMatches.length ? searchMatches.map(unit => `<div id="result-${unit.id}" class="search-result" role="option" data-result="${unit.id}"><span class="unit-icon">${icon(unit.icon)}</span><span class="search-result-name">${esc(unit.name)}</span>${unit.kind === 'external' ? '<span class="caption empty-text">外部实体</span>' : '<span class="pill"></span>'}</div>`).join('') : '<p class="search-empty" role="status">没有匹配的单元</p>';
+  $('search-results').scrollTop = 0;
+  updateSearchStates();
+  updateSearchSelection();
+}
+function updateSearchSelection(scroll = false) {
+  $('search-results').querySelectorAll('[role="option"]').forEach((row, index) => row.setAttribute('aria-selected', String(index === searchIndex)));
+  const input = $('search-input');
+  if (!searchMatches.length) { input.removeAttribute('aria-activedescendant'); return; }
+  const result = `result-${searchMatches[searchIndex].id}`;
+  input.setAttribute('aria-activedescendant', result);
+  if (scroll) $(result).scrollIntoView({ block: 'nearest' });
+}
+function openSearch() {
+  if (!graphReady || $('search-dialog').open) return;
+  $('search-input').value = '';
+  renderSearch();
+  $('search-dialog').showModal();
+  $('search-input').focus();
+}
+function submitSearch(id) {
+  if (!id) return;
+  $('search-dialog').close();
+  selectUnit(id, true);
+}
+function renderTheme() {
+  const dark = chosenTheme ? chosenTheme === 'dark' : systemTheme.matches;
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  $('theme').innerHTML = icon(dark ? 'sun' : 'moon');
+  const label = dark ? '切换浅色' : '切换深色';
+  $('theme').title = label;
+  $('theme').setAttribute('aria-label', label);
+}
+function toggleLegend(show) {
+  $('legend-toggle').setAttribute('aria-expanded', String(show));
+  $('legend-chevron').innerHTML = icon(show ? 'chevron-down' : 'chevron-up');
+  $('legend-popover').hidden = !show;
+}
+let reconnectTimer;
+function setConnection(next) {
+  clearTimeout(reconnectTimer);
+  connected = next;
+  connecting = next;
+  board.classList.toggle('is-offline', !next);
+  $('disconnect').setAttribute('aria-checked', String(!next));
+  if (next) {
+    startSources();
+    reconnectTimer = setTimeout(() => { connecting = false; renderConnection(); }, 400);
+  } else {
+    stopSources();
+    pausedAt = Date.now();
+  }
+  refreshAll();
+}
+function showConfigError() {
+  // 以 ?demo=invalid 打开时，预览架构校验错误的布局。
+  const issues = [
+    { position: 'flows[2].to', reason: '连线引用了不存在的单元 perception_v2' },
+    { position: 'units[4].docs[1]', reason: '文档路径指向了项目目录之外' },
+  ];
+  $('world').hidden = true;
+  $('zoom-control').hidden = true;
+  $('fit-top').disabled = true;
+  $('open-search').disabled = true;
+  $('disconnect').disabled = true;
+  $('config-error').innerHTML = `<span class="pill state-error">${icon('octagon-x')}架构校验</span><h2>描述文件有错误</h2><ul>${issues.map(issue => `<li><code>docs/architecture.yaml · ${esc(issue.position)}</code><p>${esc(issue.reason)}</p></li>`).join('')}</ul>`;
+  $('config-error').hidden = false;
+  topConnection.innerHTML = `${icon('circle-dashed')}<span>等待描述文件</span>`;
+}
+function initInteractions() {
+  board.addEventListener('wheel', event => {
+    if (!graphReady) return;
+    event.preventDefault();
+    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? board.clientHeight : 1);
+    zoomAt(camera.scale * Math.exp(-delta * .0016), event.clientX, event.clientY);
+  }, { passive: false });
+  board.addEventListener('pointerdown', event => {
+    if (!graphReady || event.button !== 0 || !event.isPrimary) return;
+    cancelAnimationFrame(cameraFrame);
+    clearIntro();
+    blockBoardClick = false;
+    pan = { id: event.pointerId, x: event.clientX, y: event.clientY, originX: camera.x, originY: camera.y, moved: false };
+  });
+  board.addEventListener('pointermove', event => {
+    if (!pan || event.pointerId !== pan.id) return;
+    const dx = event.clientX - pan.x;
+    const dy = event.clientY - pan.y;
+    if (!pan.moved && Math.hypot(dx, dy) < 4) return;
+    if (!pan.moved) {
+      pan.moved = true;
+      blockBoardClick = true;
+      hoverId = null;
+      board.setPointerCapture(event.pointerId);
+      board.classList.add('is-panning');
+      updateHighlight();
+    }
+    camera.x = pan.originX + dx;
+    camera.y = pan.originY + dy;
+    paintCamera();
+  });
+  function endPan(event) {
+    if (!pan || pan.id !== event.pointerId) return;
+    pan = null;
+    board.classList.remove('is-panning');
+    setTimeout(() => { blockBoardClick = false; }, 0);
+  }
+  window.addEventListener('pointerup', endPan);
+  window.addEventListener('pointercancel', endPan);
+  board.addEventListener('click', event => {
+    if (!blockBoardClick && !event.target.closest('.node')) { closePanel(); toggleLegend(false); }
+  });
+  $('fit-top').addEventListener('click', () => fitView());
+  $('fit-bottom').addEventListener('click', () => fitView());
+  $('zoom-in').addEventListener('click', () => zoomFromControls(1.2));
+  $('zoom-out').addEventListener('click', () => zoomFromControls(1 / 1.2));
+  $('legend-toggle').addEventListener('click', () => toggleLegend($('legend-popover').hidden));
+  $('theme').addEventListener('click', () => {
+    chosenTheme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    renderTheme();
+  });
+  systemTheme.addEventListener('change', renderTheme);
+  $('disconnect').addEventListener('click', () => setConnection(!connected));
+  $('close-panel').addEventListener('click', () => closePanel(true));
+  $('tabs').addEventListener('click', event => {
+    const button = event.target.closest('[data-tab]');
+    if (button && button.dataset.tab !== activeTab) setActiveTab(button.dataset.tab);
+  });
+  $('tabs').addEventListener('keydown', event => {
+    const buttons = [...$('tabs').querySelectorAll('button')];
+    let index = buttons.findIndex(button => button.dataset.tab === activeTab);
+    if (event.key === 'ArrowLeft') index--;
+    else if (event.key === 'ArrowRight') index++;
+    else if (event.key === 'Home') index = 0;
+    else if (event.key === 'End') index = buttons.length - 1;
+    else return;
+    event.preventDefault();
+    const next = buttons[(index + buttons.length) % buttons.length];
+    setActiveTab(next.dataset.tab);
+    next.focus();
+  });
+  panelContent.addEventListener('click', async event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    if (button.dataset.jump) selectUnit(button.dataset.jump, true);
+    if (button.dataset.copy) {
+      try { await navigator.clipboard.writeText(button.dataset.copy); showToast('已复制'); }
+      catch { showToast('复制失败'); }
+    }
+    if (button.dataset.filter && button.dataset.filter !== eventFilter) {
+      eventFilter = button.dataset.filter;
+      panelContent.querySelectorAll('[data-filter]').forEach(filter => filter.setAttribute('aria-pressed', String(filter === button)));
+      updateEvents(byId.get(selectedId), true);
+    }
+    if (button.id === 'pause-scroll') {
+      scrollPaused = !scrollPaused;
+      updatePauseControl();
+      if (!scrollPaused) eventView.scroll.scrollTop = eventView.scroll.scrollHeight;
+    }
+  });
+  const handle = $('drawer-handle');
+  handle.addEventListener('pointerdown', event => {
+    if (!narrow.matches || event.button !== 0) return;
+    drawerDrag = { id: event.pointerId, y: event.clientY };
+    handle.setPointerCapture(event.pointerId);
+    panel.classList.add('is-dragging');
+  });
+  handle.addEventListener('pointermove', event => {
+    if (drawerDrag?.id === event.pointerId && !reducedMotion.matches) panel.style.setProperty('--drawer-drag', `${Math.max(0, event.clientY - drawerDrag.y)}px`);
+  });
+  function endDrawer(event) {
+    if (drawerDrag?.id !== event.pointerId) return;
+    const dismiss = event.type === 'pointerup' && event.clientY - drawerDrag.y > 68;
+    drawerDrag = null;
+    panel.classList.remove('is-dragging');
+    panel.style.removeProperty('--drawer-drag');
+    if (dismiss) closePanel();
+  }
+  handle.addEventListener('pointerup', endDrawer);
+  handle.addEventListener('pointercancel', endDrawer);
+  const searchDialog = $('search-dialog');
+  const searchInput = $('search-input');
+  $('open-search').addEventListener('click', openSearch);
+  $('close-search').addEventListener('click', () => searchDialog.close());
+  $('search-form').addEventListener('submit', event => { event.preventDefault(); submitSearch(searchMatches[searchIndex]?.id); });
+  searchInput.addEventListener('input', renderSearch);
+  searchInput.addEventListener('keydown', event => {
+    if (!['ArrowUp', 'ArrowDown'].includes(event.key) || !searchMatches.length) return;
+    event.preventDefault();
+    searchIndex = (searchIndex + (event.key === 'ArrowDown' ? 1 : -1) + searchMatches.length) % searchMatches.length;
+    updateSearchSelection(true);
+  });
+  $('search-results').addEventListener('click', event => submitSearch(event.target.closest('[data-result]')?.dataset.result));
+  searchDialog.addEventListener('click', event => {
+    if (event.target !== searchDialog) return;
+    const bounds = searchDialog.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) searchDialog.close();
+  });
+  document.addEventListener('keydown', event => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); openSearch(); }
+    if (event.key !== 'Escape' || searchDialog.open || event.defaultPrevented) return;
+    if (selectedId) closePanel(true);
+    else if (!$('legend-popover').hidden) { toggleLegend(false); $('legend-toggle').focus(); }
+  });
+  window.addEventListener('resize', () => {
+    if (!graphReady) return;
+    if (selectedId) centerUnit(selectedId, false);
+    else fitView(false);
+  });
+}
+
+// 启动 · 离线打开即可运行
+for (const element of document.querySelectorAll('[data-icon]')) element.innerHTML = icon(element.dataset.icon);
+const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl+K';
+$('shortcut').textContent = shortcut;
+$('open-search').title = `搜索单元（${shortcut}）`;
+$('project-name').textContent = architecture.project.name;
+$('brand').title = architecture.project.summary;
+renderTheme();
+renderLegend();
+initInteractions();
+if (demoMode === 'invalid') showConfigError();
+else {
+  const preset = Boolean(demoMode || chosenTheme || params.has('select') || params.has('disconnect'));
+  const defaultUnit = params.get('select');
+  connecting = !preset;
+  seedEvents();
+  renderBoard();
+  for (const { slot } of cardViews.values()) slot.dataset.fullHeight = slot.offsetHeight;
+  fitView(false);
+  if (!preset && !reducedMotion.matches) {
+    const fit = fittedCamera();
+    const scale = Math.max(minScale, fit.scale * .96);
+    moveCamera({ x: fit.x + (WORLD.x + WORLD.width / 2) * (fit.scale - scale),
+      y: fit.y + (WORLD.y + WORLD.height / 2) * (fit.scale - scale), scale }, false);
+    for (const { slot } of cardViews.values()) slot.classList.add('is-entering');
+    const introDuration = 250 + (cardViews.size - 1) * 30;
+    introTimer = setTimeout(() => fitView(), introDuration);
+    setTimeout(() => cardViews.forEach(({ slot }) => slot.classList.remove('is-entering')), introDuration);
+  }
+  if (params.get('disconnect') === '1') setConnection(false);
+  else {
+    startSources(true);
+    if (connecting) reconnectTimer = setTimeout(() => { connecting = false; renderConnection(); }, 420);
+  }
+  if (byId.has(defaultUnit)) selectUnit(defaultUnit, false, 'overview', false);
+  setInterval(refreshAll, 240);
+}
+</script>
+</body>
+</html>

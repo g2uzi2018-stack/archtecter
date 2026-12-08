@@ -1,0 +1,2 @@
+2026-12-07 14:30:18.900 [INFO] [tasks] 开始任务 task=42 kind=pick_place from=b2 to=b5
+2026-12-07 14:30:21.460 [INFO] [tasks] 任务完成 task=42 duration_ms=2560

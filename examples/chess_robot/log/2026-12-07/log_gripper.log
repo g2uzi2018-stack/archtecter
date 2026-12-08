@@ -1,0 +1,2 @@
+2026-12-07 14:30:20.310 [INFO] [gripper] 收到夹爪指令 task=42 target_raw=200 force_pct=40
+2026-12-07 14:30:21.020 [INFO] [gripper] 夹爪到位 task=42 opening_raw=212 contact=true

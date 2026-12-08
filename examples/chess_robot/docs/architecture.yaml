@@ -1,0 +1,109 @@
+# 中国象棋夹取机器人 · 架构描述（示例）
+# 依据思源《中国象棋夹取 / 环境与架构》整理，未与 chess_robot 仓库逐项核对；
+# 日志模块名、读数参数、launch 命令均为格式示意，接入真实项目时按代码核对后替换。
+version: 1
+
+project:
+  name: 中国象棋夹取机器人
+  summary: 识别棋盘上的棋子，用 Nova5 机械臂与 AG95 夹爪完成夹取和摆放
+
+log:
+  root: log
+  timezone: "+08:00"
+
+groups:
+  - { id: sensing, name: 感知 }
+  - { id: planning, name: 调度与标定 }
+  - { id: acting, name: 执行 }
+
+units:
+  - id: vision
+    name: 视觉采集与预览
+    group: sensing
+    icon: camera
+    summary: D405 彩色与深度采集、对齐校正，按需输出网页预览
+    logs: [vision, preview]
+    heartbeat: { match: 采集汇总, every: 10s }   # vision 每 10 秒输出一次“采集汇总”
+    metrics:
+      - { key: fps, label: 帧率, unit: Hz, match: 采集汇总 }
+      - { key: dropped, label: 丢帧, match: 采集汇总 }
+    parts: [vision_node, preview_node]
+    code: [src/chess_robot_vision, src/chess_robot_preview]
+    entry: ros2 launch chess_robot_vision vision.launch.py
+    docs: [src/chess_robot_vision/README.md, "docs/ros_interfaces.md#vision_node"]
+
+  - id: perception
+    name: 棋子识别
+    group: sensing
+    icon: scan-search
+    summary: 发现棋子并分类、分割，定位可见表面三维位置，维护稳定编号
+    logs: [perception, scene]
+    heartbeat: { match: 识别汇总, every: 10s }
+    metrics:
+      - { key: pieces, label: 棋子数, match: 识别汇总 }
+      - { key: latency_ms, label: 识别耗时, unit: ms, match: 识别汇总 }
+    parts: [xiangqi_perception, xiangqi_scene]
+    code: [src/chess_robot_perception]
+    entry: ros2 launch chess_robot_perception perception.launch.py
+    docs: [src/chess_robot_perception/README.md, "docs/ros_interfaces.md#xiangqi_perception"]
+
+  - id: tasks
+    name: 任务调度
+    group: planning
+    icon: workflow
+    summary: 编排扫描、抓放和设备准备流程，向机械臂与夹爪下发任务
+    parts: [task_coordinator]
+    code: [src/chess_robot_tasks]
+    entry: ros2 launch chess_robot_tasks tasks.launch.py
+    docs: [src/chess_robot_tasks/README.md]
+
+  # 手眼标定只在标定模式运行，平时没有记录，画板显示“等待首条记录”。
+  - id: handeye
+    name: 手眼标定
+    group: planning
+    icon: crosshair
+    summary: 复用运动与视觉接口停稳采样，求解并验证相机外参候选
+    parts: [handeye_node]
+    entry: ros2 launch chess_robot_calibration handeye.launch.py
+
+  - id: arm
+    name: 机械臂控制
+    group: acting
+    icon: bot
+    summary: 接收目标位姿，规划并通过厂商 SDK 驱动 Nova5，按实测反馈更新状态
+    metrics:
+      - { key: duration_ms, label: 最近耗时, unit: ms, match: 移动完成 }
+    parts: [arm_node]
+    code: [src/chess_robot_arm]
+    entry: tools/arm/start_arm.sh
+    docs: ["docs/ros_interfaces.md#arm_node", docs/operations/arm-quickstart.md]
+
+  - id: gripper
+    name: 夹爪控制
+    group: acting
+    icon: hand
+    summary: 执行夹爪开合与力设定，发布实际开度反馈，提供独立手动网页
+    metrics:
+      - { key: opening_raw, label: 开度, unit: raw }
+    parts: [gripper_node, panel_node]
+    docs: [docs/operations/web-panels.md]
+
+  # ── 外部实体：只画与单元直接交互的设备或系统 ──
+  - { id: d405, name: D405 相机, kind: external, icon: camera, summary: Intel RealSense D405，USB 连接 }
+  - { id: nova5, name: Nova5 控制器, kind: external, icon: cpu, summary: 厂商机械臂控制器，内网 TCP }
+  - { id: ag95, name: AG95 夹爪, kind: external, icon: grip, summary: RS485 总线 }
+  # 手动面板的网页服务 panel_node 是自研进程，归入 gripper 的 parts；这里只画使用它的人。
+  - { id: operator, name: 操作员, kind: external, icon: user, summary: 在浏览器面板中手动操作夹爪 }
+
+flows:
+  - { from: d405, to: vision, label: 彩色深度帧 }
+  - { from: vision, to: perception, label: 对齐图像, via: /vision/color/image_rect }
+  - { from: arm, to: perception, label: 关节反馈, via: /arm/joint_states }
+  - { from: vision, to: handeye, label: 标定图像 }
+  - { from: handeye, to: arm, label: 采样位姿, via: /arm/move }
+  - { from: tasks, to: arm, label: 目标位姿, via: /arm/move }
+  - { from: tasks, to: gripper, label: 夹取指令, via: /gripper/command }
+  - { from: arm, to: nova5, label: 伺服指令 }
+  - { from: gripper, to: ag95, label: 总线指令 }
+  - { from: operator, to: gripper, label: 手动操作 }
+  # “识别 → 定位 → 自动夹取”实机闭环尚未完成，因此不画 perception → tasks。

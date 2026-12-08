@@ -1,0 +1,5 @@
+2026-12-07 14:30:18.950 [INFO] [arm] 收到移动任务 task=42 target=pick_b2 profile=2
+2026-12-07 14:30:20.283 [INFO] [arm] 移动完成 task=42 duration_ms=1333
+2026-12-07 14:30:20.300 [ERROR] [arm] 反馈超时 timeout_ms=200 joint=J3
+    at FeedbackReader::poll (feedback_reader.cpp:88)
+2026-12-07 14:30:20.520 [INFO] [arm] 反馈恢复 gap_ms=220

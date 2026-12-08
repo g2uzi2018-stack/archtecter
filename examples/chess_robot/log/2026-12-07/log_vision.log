@@ -1,0 +1,5 @@
+2026-12-07 14:29:50.004 [INFO] [vision] 采集启动 serial=D405-130322 width=848 height=480
+2026-12-07 14:30:00.010 [INFO] [vision] 采集汇总 fps=29.8 frames=298 dropped=0 window_s=10
+2026-12-07 14:30:10.011 [INFO] [vision] 采集汇总 fps=29.9 frames=299 dropped=0 window_s=10
+2026-12-07 14:30:12.500 [INFO] [preview] 网页预览接入 clients=1
+2026-12-07 14:30:20.009 [INFO] [vision] 采集汇总 fps=29.7 frames=297 dropped=1 window_s=10
