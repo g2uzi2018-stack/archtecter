@@ -7,6 +7,9 @@ import { selflog } from '../selflog.js'
 
 const frame = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
 const DELTA_LIMIT = 512 * 1024
+// 待发送缓冲超过此值才算积压。write() 返回 false 只表示超过了 16 KB 的高水位，
+// 首次快照（约百 KB）必然触发，不能据此判定积压，否则每次接入都会误报并重发快照。
+const BACKLOG_LIMIT = 1024 * 1024
 
 interface Client {
   response: ServerResponse
@@ -29,7 +32,7 @@ export class Stream {
   private working = false
   private session?: AbortController
 
-  constructor(private root: string, private windows: typeof DEFAULT_WINDOWS) {}
+  constructor(private root: string, private windows: typeof DEFAULT_WINDOWS, private file?: string) {}
 
   subscribe(response: ServerResponse) {
     response.writeHead(200, {
@@ -74,12 +77,15 @@ export class Stream {
   }
 
   private write(client: Client, data: string) {
-    if (!client.response.destroyed) client.blocked = !client.response.write(data)
+    if (client.response.destroyed) return
+    client.response.write(data)
+    client.blocked = client.response.writableLength > BACKLOG_LIMIT
   }
 
   private snapshot(): Snapshot {
     return {
       now: Date.now(), architecture: this.description?.architecture ?? null, errors: this.description?.errors ?? [],
+      description: this.file ?? 'docs/architecture.yaml',
       windows: this.windows, units: this.tracker?.units ?? {}, diagnostics: this.tracker?.diagnostics ?? {},
       sources: this.tracker?.sources ?? emptySources(),
     }
@@ -116,10 +122,10 @@ export class Stream {
       let newDescription = false
       if (!this.description || now - this.lastDescription >= 2_000) {
         this.lastDescription = now
-        const stamp = await descriptionStamp(this.root)
+        const stamp = await descriptionStamp(this.root, this.file)
         if (signal.aborted) return
         if (stamp !== this.stamp) {
-          const description = await loadDescription(this.root)
+          const description = await loadDescription(this.root, true, this.file)
           if (signal.aborted) return
           const tracker = description.architecture && new LogTracker(this.root, description.architecture, this.windows.recent, true, signal)
           this.tracker = tracker ?? undefined

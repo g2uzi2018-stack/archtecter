@@ -5,3 +5,4 @@ log/
 !examples/**/log/**/*.log
 .demo.pid
 .demo.out
+descriptions/

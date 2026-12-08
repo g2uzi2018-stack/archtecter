@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { LineCounter, parseDocument } from 'yaml'
 import { parseArchitecture, type Architecture } from '../../shared/architecture.js'
 import type { Issue } from '../../shared/protocol.js'
@@ -31,7 +31,9 @@ function markdownHeadings(content: string) {
   return headings.map(heading => heading.replace(/`([^`]+)`/g, '$1'))
 }
 
-export async function loadDescription(root: string, report = true): Promise<Description> {
+// file：用 --describe 指定的项目外描述文件（目标项目不可写或不宜改动时使用）；缺省读项目内 docs/architecture.yaml。
+export async function loadDescription(root: string, report = true, file?: string): Promise<Description> {
+  const label = file ?? DESCRIPTION
   const errors: Issue[] = []
   const warnings: Issue[] = []
   const error = (path: string, message: string) => errors.push({ path, message })
@@ -39,10 +41,11 @@ export async function loadDescription(root: string, report = true): Promise<Desc
   let architecture: Architecture | null = null
   try {
     const lineCounter = new LineCounter()
-    const doc = parseDocument(await readProjectText(root, DESCRIPTION), { lineCounter, prettyErrors: false })
+    const text = file ? await readFile(file, 'utf8') : await readProjectText(root, DESCRIPTION)
+    const doc = parseDocument(text, { lineCounter, prettyErrors: false })
     for (const issue of doc.errors) {
       const { line, col } = lineCounter.linePos(issue.pos[0])
-      error(`${DESCRIPTION}:${line}:${col}`, `YAML 格式错误：${issue.message}`)
+      error(`${label}:${line}:${col}`, `YAML 格式错误：${issue.message}`)
     }
     if (!errors.length) {
       const parsed = parseArchitecture(doc.toJS({ maxAliasCount: 100 }))
@@ -51,12 +54,12 @@ export async function loadDescription(root: string, report = true): Promise<Desc
         const field = issue.path.join('.')
         const value = doc.getIn(issue.path, true)
         const position = (value && typeof value === 'object' && 'range' in value ? value.range as number[] : undefined)?.[0]
-        const at = position === undefined ? DESCRIPTION : `${DESCRIPTION}:${lineCounter.linePos(position).line}`
+        const at = position === undefined ? label : `${label}:${lineCounter.linePos(position).line}`
         error(`${at}${field ? ` · ${field}` : ''}`, `字段不合法：${issue.message}`)
       }
     }
   } catch (cause) {
-    error(DESCRIPTION, cause instanceof OutsideProject ? cause.message :
+    error(label, cause instanceof OutsideProject ? cause.message :
       missing(cause) ? '描述文件不存在' : `无法读取描述文件：${(cause as Error).message}`)
   }
 
@@ -73,6 +76,10 @@ export async function loadDescription(root: string, report = true): Promise<Desc
     ]
     const count = architecture.units.filter(unit => unit.kind === 'unit').length
     if (count < 3 || count > 12) warn('units', `顶层单元数 ${count} 不在 3～12 之间`)
+    // 画板可读性（02 §3.3）：连线与外部实体过多时顶层画板会缠绕，提示起草者只保留主干关系。
+    const externals = architecture.units.length - count
+    if (externals > 6) warn('units', `外部实体 ${externals} 个，超过 6 个：合并作用相同的外部实体，或省略只服务单个单元的`)
+    if (count && architecture.flows.length > count * 2) warn('flows', `连线 ${architecture.flows.length} 条，超过单元数的 2 倍（${count * 2}）：只保留主干关系，普遍依赖不逐条画`)
     for (const [index, unit] of architecture.units.entries()) {
       const field = `units[${index}]`
       if (units.has(unit.id)) error(`${field}.id`, `单元 id 重复：${unit.id}`)
@@ -137,9 +144,9 @@ export async function loadDescription(root: string, report = true): Promise<Desc
   return { architecture: errors.length ? null : architecture, errors, warnings }
 }
 
-export async function descriptionStamp(root: string) {
+export async function descriptionStamp(root: string, file?: string) {
   try {
-    const path = await projectPath(root, DESCRIPTION)
+    const path = file ?? await projectPath(root, DESCRIPTION)
     const info = await stat(path, { bigint: true })
     return `${path}:${info.ino}:${info.mtimeNs}:${info.ctimeNs}`
   } catch (cause) {

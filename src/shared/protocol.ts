@@ -31,6 +31,8 @@ export interface Snapshot {
   now: number
   architecture: Architecture | null
   errors: Issue[]
+  /** 描述文件位置：项目内 docs/architecture.yaml，或 --describe 指定的路径 */
+  description: string
   windows: typeof DEFAULT_WINDOWS
   units: Record<string, UnitEvents>
   diagnostics: Record<string, Diagnostics>

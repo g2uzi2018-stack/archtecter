@@ -47,8 +47,8 @@ async function staticFile(request: IncomingMessage, response: ServerResponse, pa
   }
 }
 
-export function createHttp(root: string, windows: typeof DEFAULT_WINDOWS) {
-  const stream = new Stream(root, windows)
+export function createHttp(root: string, windows: typeof DEFAULT_WINDOWS, file?: string) {
+  const stream = new Stream(root, windows, file)
   return createServer(async (request, response) => {
     const received = performance.now()
     const rawPath = (request.url ?? '/').split('?')[0]

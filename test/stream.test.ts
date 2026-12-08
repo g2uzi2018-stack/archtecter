@@ -13,6 +13,8 @@ import * as ownLog from '../src/server/selflog.js'
 class Client extends EventEmitter {
   frames: { name: string; data: string }[] = []
   blocked = false
+  // 模拟待发送缓冲：blocked 时视为超过积压上限
+  get writableLength() { return this.blocked ? Number.POSITIVE_INFINITY : 0 }
   writeHead = vi.fn()
   flushHeaders = vi.fn()
 

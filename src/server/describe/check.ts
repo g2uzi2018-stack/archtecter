@@ -3,8 +3,8 @@ import { isHeartbeat } from '../../shared/health.js'
 import { LogTracker } from '../logs/index.js'
 import { loadDescription, type Description } from './index.js'
 
-export async function check(root: string): Promise<Description> {
-  const result = await loadDescription(root, false)
+export async function check(root: string, file?: string): Promise<Description> {
+  const result = await loadDescription(root, false, file)
   const { architecture, warnings, errors } = result
   if (architecture) {
     const now = Date.now()

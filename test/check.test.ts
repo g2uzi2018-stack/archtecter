@@ -48,6 +48,18 @@ it('集中报告重复、无效引用、错误心跳模块及真实路径越界'
   ]))
 })
 
+it('连线或外部实体过多时提示可读性', async () => {
+  const units = ['a', 'b', 'c'].map(id => ({ id, name: id, summary: id, logs: [] }))
+  const externals = ['x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7'].map(id => ({ id, name: id, kind: 'external', summary: id }))
+  const flows = externals.map(({ id }) => ({ from: 'a', to: id, label: '调用' }))
+  const root = await fixture({ version: 1, project: { name: '拥挤' }, units: [...units, ...externals], flows })
+  const result = await loadDescription(root, false)
+  expect(result.errors).toEqual([])
+  expect(result.warnings.map(issue => issue.message)).toEqual(expect.arrayContaining([
+    expect.stringContaining('外部实体 7 个'), expect.stringContaining('连线 7 条'),
+  ]))
+})
+
 it('无效字段和重复 YAML 键给出位置', async () => {
   const root = await fixture({ version: 2, project: { name: '项目' }, units: [] })
   expect((await loadDescription(root, false)).errors[0]).toMatchObject({ path: expect.stringMatching(/architecture\.yaml:1.*version/) })

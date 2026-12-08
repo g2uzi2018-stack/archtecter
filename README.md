@@ -10,6 +10,7 @@
 
 | 内容 | 位置 |
 | --- | --- |
+| 给 AI 的绘制指南：为其他项目起草描述文件并启动画板 | [docs/AI绘制指南.md](docs/AI绘制指南.md) |
 | archtecter 自身的架构描述 | [docs/architecture.yaml](docs/architecture.yaml) |
 | 方案总览：目标、数据链路、技术选型、里程碑 | [design/01-方案总览.md](design/01-方案总览.md) |
 | 架构展示规范（草案）：单元颗粒度、描述文件格式、状态语义、AI 起草流程 | [design/02-架构展示规范.md](design/02-架构展示规范.md) |
@@ -37,6 +38,19 @@ npm start -- check /path/to/project
 `check` 打印描述文件的错误与警告，有错误时退出码为 1。
 
 画板只读。它从目标项目的 `docs/architecture.yaml` 获取画板结构，从日志读取事件，并通过 SSE 更新页面。
+
+### 让 AI 为其他项目绘制架构
+
+在 archtecter 的工作副本中对 AI 说：“使用这个项目为我绘制 `/path/to/project` 这个项目的架构”。
+AI 按 [docs/AI绘制指南.md](docs/AI绘制指南.md) 阅读目标项目、起草描述文件、校验并启动画板。
+目标项目没有 `docs/architecture.yaml` 时，描述文件写在本仓库的 `descriptions/`（不纳入版本库），用 `--describe` 指定：
+
+```bash
+npm start -- check /path/to/project --describe descriptions/project.yaml
+npm start -- /path/to/project --describe descriptions/project.yaml --host 0.0.0.0
+```
+
+画板右上角的“适配视图”（快捷键 F）把单元放到最适合查看的位置；选中单元时适配到该单元及其上下游。
 
 ## 自我演示
 

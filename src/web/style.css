@@ -343,3 +343,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 @media (max-width: 759px) {
   .connection-area { justify-self: end; max-width: 56vw; }
 }
+
+/* 顶栏“适配视图”带文字，便于发现；窄屏只留图标 */
+.tool-text { font-size: 13px; font-weight: 500; }
+@media (width < 600px) { .tool-text { display: none; } }

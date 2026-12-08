@@ -7,7 +7,8 @@ import ELK from 'elkjs/lib/elk-api.js'
 import elkWorkerUrl from 'elkjs/lib/elk-worker.min.js?url'
 import { AnimatePresence } from 'motion/react'
 import {
-  ChevronDown, ChevronUp, CircleDashed, Info, Maximize, Minus, Moon, OctagonX, Plus, Sun, TriangleAlert,
+  ChevronDown, ChevronUp, CircleDashed, Info, Minus, Moon, OctagonX, Plus, Sun, TriangleAlert,
+  LocateFixed,
 } from 'lucide-react'
 import { ageText, HEALTH_LABELS, type HealthKey } from '../shared/health.js'
 import type { Architecture } from '../shared/architecture.js'
@@ -125,6 +126,7 @@ export function App() {
   useStream()
   const architecture = useLive(state => state.snapshot?.architecture)
   const errors = useLive(state => state.snapshot?.errors)
+  const description = useLive(state => state.snapshot?.description) ?? 'docs/architecture.yaml'
   const status = useLive(state => state.status)
   const [layout, setLayout] = useState<Layout>()
   const [layoutError, setLayoutError] = useState<string>()
@@ -264,13 +266,20 @@ export function App() {
 
   useEffect(() => {
     const escape = (event: globalThis.KeyboardEvent) => {
+      // F：适配视图（输入框内或带修饰键时不处理）
+      if ((event.key === 'f' || event.key === 'F') && !event.ctrlKey && !event.metaKey && !event.altKey &&
+        !(event.target instanceof HTMLElement && event.target.closest('input, textarea, [contenteditable]'))) {
+        event.preventDefault()
+        fit()
+        return
+      }
       if (event.key !== 'Escape') return
       if (selectedId) close()
       else setLegend(false)
     }
     window.addEventListener('keydown', escape)
     return () => window.removeEventListener('keydown', escape)
-  }, [selectedId, close])
+  }, [selectedId, close, fit])
 
   function navigate(event: KeyboardEvent, id: string) {
     const vectors: Record<string, [number, number]> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
@@ -351,13 +360,14 @@ export function App() {
       <Connection />
       <div className="top-tools">
         <Tool icon={dark ? Sun : Moon} label={dark ? '切换浅色' : '切换深色'} onClick={toggleTheme} />
-        <Tool icon={Maximize} label="适配视图" onClick={() => fit()} disabled={!hasBoard} />
+        <Tool icon={LocateFixed} label="适配视图（F）：把单元放到最适合查看的位置" className="tool fit-tool" onClick={() => fit()} disabled={!hasBoard}>
+          <span className="tool-text">适配视图</span></Tool>
       </div>
     </header>
     {(Boolean(errors?.length) || layoutError) && <div className="config-error" role="alert">
       <span className="pill state-error"><OctagonX className="icon" aria-hidden />架构校验</span>
       <h2>{layoutError ?? '描述文件有错误'}</h2>
-      <ul>{errors?.map((error, i) => <li key={i}><code>{error.path.startsWith('docs/architecture.yaml') ? error.path : `docs/architecture.yaml · ${error.path}`}</code>
+      <ul>{errors?.map((error, i) => <li key={i}><code>{error.path.startsWith(description) ? error.path : `${description} · ${error.path}`}</code>
         <p>{error.message}</p></li>)}</ul>
     </div>}
     {architecture && layout && !layout.boxes.length && <div className="config-error">描述文件中没有单元</div>}
@@ -372,7 +382,7 @@ export function App() {
         <output className="zoom-readout caption" aria-label="当前缩放比例">{Math.round(zoom * 100)}%</output>
         <Tool icon={Minus} label="缩小" onClick={() => zoomBy(1 / 1.2)} disabled={zoom <= minZoom} />
         <div className="zoom-divider" aria-hidden />
-        <Tool icon={Maximize} label="适配视图" onClick={() => fit()} />
+        <Tool icon={LocateFixed} label="适配视图（F）" onClick={() => fit()} />
       </div>
     </>}
     {toast && <div className="toast material" role="status">{toast}</div>}
