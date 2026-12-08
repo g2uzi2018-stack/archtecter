@@ -1,0 +1,86 @@
+# archtecter 自身的架构描述（按 design/02-架构展示规范.md 编写）。
+# 用 `npx archtecter .` 打开本仓库即可看到自己的画板；数据来自本仓库 log/ 下 archtecter 写出的运行日志。
+version: 1
+project:
+  name: archtecter
+  summary: 读取项目的架构描述与日志，在网页画板上实时展示各功能单元是否在工作
+log:
+  root: log
+groups:
+  - { id: server, name: 服务端 }
+
+units:
+  - id: loader
+    name: 描述加载与校验
+    group: server
+    icon: file-check
+    summary: 读取并校验架构描述，供画板和校验命令使用
+    metrics:
+      - { key: units, label: 单元数, match: 加载完成 }
+      - { key: warnings, label: 警告, match: 加载完成 }
+    code: [src/server/describe]
+    entry: npx archtecter check <项目根目录>
+    docs: [design/02-架构展示规范.md]
+
+  - id: tailer
+    name: 日志跟踪
+    group: server
+    icon: scroll-text
+    summary: 发现并尾随项目 log 目录下的日志文件，解析成事件并归属到单元
+    heartbeat: { match: 跟踪汇总, every: 10s }
+    metrics:
+      - { key: files, label: 跟踪文件, match: 跟踪汇总 }
+      - { key: lines, label: 新增行, match: 跟踪汇总 }
+      - { key: unparsed, label: 未解析, match: 跟踪汇总 }
+    code: [src/server/logs]
+    docs: ["design/01-方案总览.md#5 数据链路"]
+
+  - id: stream
+    name: 实时推送
+    group: server
+    icon: radio-tower
+    summary: 向浏览器推送快照与增量事件，无人查看时停止跟踪
+    heartbeat: { match: 推送汇总, every: 10s }
+    metrics:
+      - { key: clients, label: 在线页面, match: 推送汇总 }
+      - { key: events, label: 推送事件, match: 推送汇总 }
+    code: [src/server/stream]
+
+  - id: http
+    name: 网页服务
+    group: server
+    icon: globe
+    summary: 提供画板网页与实时推送入口
+    metrics:
+      - { key: ms, label: 最近耗时, unit: ms, match: 请求完成 }
+    code: [src/server/http]
+    entry: npx archtecter <项目根目录> --port 5177
+
+  # 画板运行在浏览器中，不向项目 log/ 写日志，因此显示“未知”（无日志来源）。
+  - id: canvas
+    name: 画板网页
+    icon: layout-dashboard
+    summary: 在浏览器中绘制单元与连线，按事件推导并显示各单元的健康状态
+    logs: []
+    code: [src/web, src/shared]
+    docs: [design/03-视觉与交互.md]
+
+  - id: project
+    name: 被展示的项目
+    kind: external
+    icon: folder-git-2
+    summary: 提供架构描述与日志，本次展示的是 archtecter 自身
+  - id: viewer
+    name: 查看者
+    kind: external
+    icon: user
+    summary: 在浏览器中查看画板、点开单元看详情
+
+flows:
+  - { from: project, to: loader, label: 描述文件, via: docs/architecture.yaml }
+  - { from: project, to: tailer, label: 日志行, via: "log/*/log_*.log" }
+  - { from: loader, to: stream, label: 单元定义 }
+  - { from: tailer, to: stream, label: 事件 }
+  - { from: stream, to: canvas, label: 快照与增量, via: GET /api/stream }
+  - { from: http, to: canvas, label: 网页与静态资源 }
+  - { from: canvas, to: viewer, label: 画板 }

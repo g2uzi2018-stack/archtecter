@@ -3,3 +3,5 @@ dist/
 log/
 *.log
 !examples/**/log/**/*.log
+.demo.pid
+.demo.out

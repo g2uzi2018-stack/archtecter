@@ -1,0 +1,39 @@
+{
+  "name": "archtecter",
+  "version": "0.1.0",
+  "private": true,
+  "description": "按《架构展示规范》读取项目描述文件与日志，在网页画板上实时展示功能单元与状态",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@xyflow/react": "13.0.3",
+    "elkjs": "0.12.2",
+    "lucide-react": "1.88.0",
+    "motion": "15.0.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "yaml": "2.9.1",
+    "zod": "4.6.7",
+    "zustand": "5.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  },
+  "bin": {
+    "archtecter": "dist/server/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.server.json && vite build",
+    "start": "node dist/server/cli.js",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.server.json && tsc -p tsconfig.web.json"
+  }
+}

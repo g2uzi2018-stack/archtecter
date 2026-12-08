@@ -6,31 +6,48 @@
 
 ## 当前状态
 
-**设计阶段**，尚未实现。可以查看：
+**M1 已实现**。画板自动布局，显示单元状态、读数和实时日志，详情可查看组成、入口和文档路径。
 
 | 内容 | 位置 |
 | --- | --- |
+| archtecter 自身的架构描述 | [docs/architecture.yaml](docs/architecture.yaml) |
 | 方案总览：目标、数据链路、技术选型、里程碑 | [design/01-方案总览.md](design/01-方案总览.md) |
 | 架构展示规范（草案）：单元颗粒度、描述文件格式、状态语义、AI 起草流程 | [design/02-架构展示规范.md](design/02-架构展示规范.md) |
 | 视觉与交互：设计令牌、组件、动效 | [design/03-视觉与交互.md](design/03-视觉与交互.md) |
 | 开源参考与选型 | [design/04-开源参考与选型.md](design/04-开源参考与选型.md) |
 | 视觉原型（单文件，模拟数据） | [design/prototype/index.html](design/prototype/index.html) |
-| 示例项目描述文件与格式示例日志 | [examples/chess_robot/](examples/chess_robot/) |
+| 示例项目描述文件 | [examples/chess_robot/](examples/chess_robot/) |
 
 查看视觉原型：用浏览器直接打开 `design/prototype/index.html`，无需安装依赖、无需联网。
 
-## 工作方式（实现后）
+## 安装与使用
 
-```text
-目标项目/docs/architecture.yaml ─┐
-目标项目/log/YYYY-MM-DD/*.log ───┼─▶ archtecter（Node.js）─SSE─▶ 浏览器画板
-目标项目/src/*/README.md ────────┘
-```
+需要 Node.js 22 或更高版本。在仓库根目录运行：
 
 ```bash
-npx archtecter <目标项目根目录>          # 启动画板（默认 http://localhost:5177）
-npx archtecter check <目标项目根目录>    # 校验描述文件
+npm ci
+npm run build
+npm start -- /path/to/project
+npm start -- check /path/to/project
 ```
+
+默认访问 <http://127.0.0.1:5177>。在可信局域网共享画板时，运行
+`npm start -- /path/to/project --host 0.0.0.0`，其他设备使用服务主机的局域网 IP 和端口访问。
+`--port` 可更改端口，`--recent 5m` 和 `--active 30s` 可调整两种状态时间窗口。
+`check` 打印描述文件的错误与警告，有错误时退出码为 1。
+
+画板只读。它从目标项目的 `docs/architecture.yaml` 获取画板结构，从日志读取事件，并通过 SSE 更新页面。
+
+## 自我演示
+
+```bash
+npm start -- check .
+npm start -- . --host 127.0.0.1 --port 5178
+```
+
+打开 <http://127.0.0.1:5178> 可看到 archtecter 自身的 5 个功能单元和 2 个外部实体。
+服务把运行日志写入 archtecter 自己的 `log/YYYY-MM-DD/`。有页面接入时，
+日志跟踪和实时推送会立即各写一条汇总，随后约每 10 秒更新一次。
 
 ## 规则来源
 
